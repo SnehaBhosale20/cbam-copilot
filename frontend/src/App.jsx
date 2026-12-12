@@ -10,9 +10,26 @@ import {
   CheckCircle2,
   Zap,
   Sparkles,
+  LayoutDashboard,
+  Calculator,
+  Bot,
+  FolderLock,
+  Landmark,
+  Milestone,
+  Scale,
 } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+const TABS = [
+  { id: "overall_status", label: "Overall Status", icon: LayoutDashboard },
+  { id: "calculations", label: "Calculations", icon: Calculator },
+  { id: "ai_advice", label: "AI Advice", icon: Bot },
+  { id: "proof_vault", label: "Proof Vault", icon: FolderLock },
+  { id: "green_finance", label: "Green Finance", icon: Landmark },
+  { id: "cbam_journey", label: "CBAM Journey", icon: Milestone },
+  { id: "rules", label: "Rules", icon: Scale },
+];
 
 const SAMPLE_PRESETS = {
   pune_steel: {
@@ -66,6 +83,7 @@ const SAMPLE_PRESETS = {
 };
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState("calculations");
   const [form, setForm] = useState(SAMPLE_PRESETS.pune_steel);
   const [result, setResult] = useState(null);
   const [backendOnline, setBackendOnline] = useState(true);
@@ -238,6 +256,8 @@ Export Compliance Desk | ${result.factory_name}`
       ) * 1.1
     : 5;
 
+  const activeTabObj = TABS.find((t) => t.id === activeTab);
+
   return (
     <div>
       {/* TOP BAR */}
@@ -268,6 +288,40 @@ Export Compliance Desk | ${result.factory_name}`
         </div>
       </header>
 
+      {/* 7-TAB NAVIGATION BAR */}
+      <nav
+        style={{
+          maxWidth: 1320,
+          margin: "18px auto 0",
+          padding: "0 20px",
+          display: "flex",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={isActive ? "btn btn-primary" : "btn"}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 7,
+                padding: "9px 14px",
+                fontWeight: isActive ? 700 : 500,
+              }}
+            >
+              <Icon size={15} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       <main className="container">
         {!backendOnline && (
           <div className="card" style={{ borderColor: "#f43f5e", marginBottom: 18 }}>
@@ -277,409 +331,395 @@ Export Compliance Desk | ${result.factory_name}`
           </div>
         )}
 
-        {/* KPI STRIP */}
-        {result && (
-          <section className="kpi-grid">
-            <div className="card">
-              <div className="kpi-label">
-                <span>Actual SEE</span>
-                <span className="pill pill-amber">Unverified Estimate</span>
-              </div>
-              <div className="kpi-val mono">
-                {result.intensity_per_tonne.actual_see}{" "}
-                <span style={{ fontSize: "0.95rem", color: "#94a3b8" }}>tCO₂e/t</span>
-              </div>
-              <div className="kpi-sub">
-                vs. {result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t EU Default (+10% penalty)
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="kpi-label">
-                <span>Est. EU Buyer CBAM Tax</span>
-                <span className="pill pill-amber">€{result.certificate_price_eur}/tCO₂</span>
-              </div>
-              <div className="kpi-val mono">
-                €{result.financial_impact.actual_liability_eur.toLocaleString()}
-              </div>
-              <div className="kpi-sub">
-                {result.financial_impact.actual_certificates} certificates (Col. A SEFA:{" "}
-                {result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t)
-              </div>
-            </div>
-
-            <div className="card" style={{ borderColor: "rgba(16, 185, 129, 0.5)" }}>
-              <div className="kpi-label">
-                <span>Est. Penalty Saved</span>
-                <span className="pill pill-green">Unverified Estimate</span>
-              </div>
-              <div className="kpi-val mono" style={{ color: "#10b981" }}>
-                ₹{result.financial_impact.net_savings_inr_lakhs} L
-              </div>
-              <div className="kpi-sub">
-                €{result.financial_impact.net_savings_eur.toLocaleString()} saved vs. EU default rate
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="kpi-label">
-                <span>50t Importer Threshold</span>
-              </div>
-              <div style={{ marginTop: 6 }}>
-                {result.is_exempt_under_50t ? (
-                  <span className="pill pill-green" style={{ fontSize: "0.82rem", padding: "6px 10px" }}>
-                    <CheckCircle2 size={15} /> MAY BE EXEMPT (Buyer ≤ 50t/yr)
-                  </span>
-                ) : (
-                  <span className="pill pill-red" style={{ fontSize: "0.82rem", padding: "6px 10px" }}>
-                    <AlertTriangle size={15} /> MANDATORY DECLARATION
-                  </span>
-                )}
-              </div>
-              <div className="kpi-sub" style={{ marginTop: 10 }}>
-                Buyer annual CBAM total: {result.eu_buyer_annual_cbam_tonnes}t ·{" "}
-                {result.indirect_emissions_counted
-                  ? "Direct + Indirect Power"
-                  : "Direct + Precursors Only"}
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* MAIN TWO-COLUMN WORKSPACE */}
-        <section className="main-grid">
-          {/* LEFT: FACTORY INPUTS & CSV UPLOAD */}
-          <div className="card">
-            <div className="section-title">
-              <Factory size={18} color="#10b981" /> Factory Production & Utility Logs
-            </div>
-
-            <div className="field">
-              <label>Indian Installation Name</label>
-              <input
-                value={form.factory_name}
-                onChange={(e) => updateField("factory_name", e.target.value)}
-              />
-            </div>
-
-            <div className="field">
-              <label>CBAM CN Product Category</label>
-              <select
-                value={form.product_code}
-                onChange={(e) => updateField("product_code", e.target.value)}
-              >
-                <option value="steel_hrc">Hot-Rolled Steel Coils (CN 7208)</option>
-                <option value="steel_fasteners">Steel Fasteners & Screws (CN 7318)</option>
-                <option value="aluminium_ext">Aluminium Extrusions (CN 7604)</option>
-                <option value="cement_portland">Portland Cement Clinker (CN 2523)</option>
-              </select>
-            </div>
-
-            <div className="two-col">
-              <div className="field">
-                <label>2026 Quarter</label>
-                <select
-                  value={form.quarter}
-                  onChange={(e) => updateField("quarter", e.target.value)}
-                >
-                  <option value="Q1_2026">Q1 2026 (€75.36)</option>
-                  <option value="Q2_2026">Q2 2026 (€75.28)</option>
-                  <option value="Q3_2026">Q3 2026 (€82.32)</option>
-                  <option value="Q4_2026_EST">Q4 2026 Est. (€85.84)</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>This Shipment (tonnes)</label>
-                <input
-                  type="number"
-                  value={form.export_tonnes}
-                  onChange={(e) => updateField("export_tonnes", Number(e.target.value))}
-                />
-              </div>
-            </div>
-
-            <div className="field">
-              <label>EU Buyer&apos;s Total Annual CBAM Imports (tonnes — 50t limit check)</label>
-              <input
-                type="number"
-                value={form.eu_buyer_annual_cbam_tonnes}
-                onChange={(e) =>
-                  updateField("eu_buyer_annual_cbam_tonnes", Number(e.target.value))
-                }
-              />
-            </div>
-
-            <div className="two-col">
-              <div className="field">
-                <label>Total Output (tonnes)</label>
-                <input
-                  type="number"
-                  value={form.total_production_tonnes}
-                  onChange={(e) =>
-                    updateField("total_production_tonnes", Number(e.target.value))
-                  }
-                />
-              </div>
-              <div className="field">
-                <label>Bought Precursors (t)</label>
-                <input
-                  type="number"
-                  value={form.precursor_tonnes}
-                  onChange={(e) => updateField("precursor_tonnes", Number(e.target.value))}
-                />
-              </div>
-            </div>
-
-            <div className="two-col">
-              <div className="field">
-                <label>Coal Consumed (t)</label>
-                <input
-                  type="number"
-                  value={form.coal_tonnes}
-                  onChange={(e) => updateField("coal_tonnes", Number(e.target.value))}
-                />
-              </div>
-              <div className="field">
-                <label>Nat. Gas (1000 m³)</label>
-                <input
-                  type="number"
-                  value={form.natural_gas_1000m3}
-                  onChange={(e) =>
-                    updateField("natural_gas_1000m3", Number(e.target.value))
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="two-col">
-              <div className="field">
-                <label>Grid Power (MWh)</label>
-                <input
-                  type="number"
-                  value={form.electricity_mwh}
-                  onChange={(e) => updateField("electricity_mwh", Number(e.target.value))}
-                />
-              </div>
-              <div className="field">
-                <label>Diesel (kL)</label>
-                <input
-                  type="number"
-                  value={form.diesel_kl}
-                  onChange={(e) => updateField("diesel_kl", Number(e.target.value))}
-                />
-              </div>
-            </div>
-
-            {/* CSV UPLOAD BOX */}
-            <div
-              style={{
-                marginTop: 14,
-                paddingTop: 14,
-                borderTop: "1px solid var(--border)",
-              }}
-            >
-              <div className="section-title" style={{ fontSize: "0.86rem" }}>
-                <FileSpreadsheet size={16} color="#06b6d4" /> Batch Upload Monthly ERP CSV
-              </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <label className="btn" style={{ cursor: "pointer" }}>
-                  Upload Factory CSV
-                  <input
-                    type="file"
-                    accept=".csv"
-                    onChange={handleCsvUpload}
-                    style={{ display: "none" }}
-                  />
-                </label>
-                <button className="btn" onClick={downloadSampleCsv}>
-                  Sample CSV
-                </button>
-              </div>
-              {uploadNote && (
-                <p style={{ fontSize: "0.78rem", color: "#10b981", marginTop: 8 }}>
-                  {uploadNote}
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* RIGHT: VISUAL BENCHMARK + SIMULATOR + EU BUYER COPILOT */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        {/* TAB 2: CALCULATIONS (EXISTING FULL WORKSPACE) */}
+        {activeTab === "calculations" && (
+          <>
             {result && (
+              <section className="kpi-grid">
+                <div className="card">
+                  <div className="kpi-label">
+                    <span>Actual SEE</span>
+                    <span className="pill pill-amber">Unverified Estimate</span>
+                  </div>
+                  <div className="kpi-val mono">
+                    {result.intensity_per_tonne.actual_see}{" "}
+                    <span style={{ fontSize: "0.95rem", color: "#94a3b8" }}>tCO₂e/t</span>
+                  </div>
+                  <div className="kpi-sub">
+                    vs. {result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t EU Default (+10% penalty)
+                  </div>
+                </div>
+
+                <div className="card">
+                  <div className="kpi-label">
+                    <span>Est. EU Buyer CBAM Tax</span>
+                    <span className="pill pill-amber">€{result.certificate_price_eur}/tCO₂</span>
+                  </div>
+                  <div className="kpi-val mono">
+                    €{result.financial_impact.actual_liability_eur.toLocaleString()}
+                  </div>
+                  <div className="kpi-sub">
+                    {result.financial_impact.actual_certificates} certificates (Col. A SEFA:{" "}
+                    {result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t)
+                  </div>
+                </div>
+
+                <div className="card" style={{ borderColor: "rgba(16, 185, 129, 0.5)" }}>
+                  <div className="kpi-label">
+                    <span>Est. Penalty Saved</span>
+                    <span className="pill pill-green">Unverified Estimate</span>
+                  </div>
+                  <div className="kpi-val mono" style={{ color: "#10b981" }}>
+                    ₹{result.financial_impact.net_savings_inr_lakhs} L
+                  </div>
+                  <div className="kpi-sub">
+                    €{result.financial_impact.net_savings_eur.toLocaleString()} saved vs. EU default rate
+                  </div>
+                </div>
+
+                <div className="card">
+                  <div className="kpi-label">
+                    <span>50t Importer Threshold</span>
+                  </div>
+                  <div style={{ marginTop: 6 }}>
+                    {result.is_exempt_under_50t ? (
+                      <span className="pill pill-green" style={{ fontSize: "0.82rem", padding: "6px 10px" }}>
+                        <CheckCircle2 size={15} /> MAY BE EXEMPT (Buyer ≤ 50t/yr)
+                      </span>
+                    ) : (
+                      <span className="pill pill-red" style={{ fontSize: "0.82rem", padding: "6px 10px" }}>
+                        <AlertTriangle size={15} /> MANDATORY DECLARATION
+                      </span>
+                    )}
+                  </div>
+                  <div className="kpi-sub" style={{ marginTop: 10 }}>
+                    Buyer annual CBAM total: {result.eu_buyer_annual_cbam_tonnes}t ·{" "}
+                    {result.indirect_emissions_counted
+                      ? "Direct + Indirect Power"
+                      : "Direct + Precursors Only"}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            <section className="main-grid">
               <div className="card">
                 <div className="section-title">
-                  <Zap size={18} color="#f59e0b" /> Emission Intensity Comparison (tCO₂e per
-                  tonne)
+                  <Factory size={18} color="#10b981" /> Factory Production & Utility Logs
                 </div>
 
-                <div className="bar-row">
-                  <div className="bar-meta">
-                    <span>EU Default Value for India (+10% 2026 Penalty Mark-Up)</span>
-                    <strong className="mono" style={{ color: "#f43f5e" }}>
-                      {result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t
-                    </strong>
-                  </div>
-                  <div className="bar-track">
-                    <div
-                      className="bar-fill"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          (result.intensity_per_tonne.eu_default_with_10pct_markup /
-                            maxIntensity) *
-                            100
-                        )}%`,
-                        background: "#f43f5e",
-                      }}
-                    />
-                  </div>
+                <div className="field">
+                  <label>Indian Installation Name</label>
+                  <input
+                    value={form.factory_name}
+                    onChange={(e) => updateField("factory_name", e.target.value)}
+                  />
                 </div>
 
-                <div className="bar-row">
-                  <div className="bar-meta">
-                    <span>Your Plant Unverified Actual Estimate (CBAM Scope)</span>
-                    <strong className="mono" style={{ color: "#10b981" }}>
-                      {result.intensity_per_tonne.actual_see} tCO₂e/t
-                    </strong>
-                  </div>
-                  <div className="bar-track">
-                    <div
-                      className="bar-fill"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          (result.intensity_per_tonne.actual_see / maxIntensity) * 100
-                        )}%`,
-                        background: "#10b981",
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="bar-row" style={{ marginBottom: 0 }}>
-                  <div className="bar-meta">
-                    <span>2026 Actual SEFA Deduction (Col. A Process + Precursor BM*)</span>
-                    <strong className="mono" style={{ color: "#06b6d4" }}>
-                      {result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t
-                    </strong>
-                  </div>
-                  <div className="bar-track">
-                    <div
-                      className="bar-fill"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          (result.intensity_per_tonne.sefa_actual_col_a_2026 / maxIntensity) *
-                            100
-                        )}%`,
-                        background: "#06b6d4",
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* DECARBONIZATION SIMULATOR */}
-            <div className="card">
-              <div className="section-title">
-                <Sliders size={18} color="#10b981" /> Decarbonization & Carbon-Tax
-                Reduction Simulator
-              </div>
-
-              <div className="slider-box">
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
-                  <span>1. Increase Scrap / Recycled Input (Cuts Precursor CO₂)</span>
-                  <strong className="mono" style={{ color: "#10b981" }}>
-                    {form.scrap_increase_pct}%
-                  </strong>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="80"
-                  value={form.scrap_increase_pct}
-                  onChange={(e) =>
-                    updateField("scrap_increase_pct", Number(e.target.value))
-                  }
-                />
-              </div>
-
-              <div className="slider-box">
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
-                  <span>2. Shift Thermal Kiln Fuel from Coal to Natural Gas</span>
-                  <strong className="mono" style={{ color: "#10b981" }}>
-                    {form.coal_to_gas_pct}%
-                  </strong>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={form.coal_to_gas_pct}
-                  onChange={(e) =>
-                    updateField("coal_to_gas_pct", Number(e.target.value))
-                  }
-                />
-              </div>
-
-              <div className="slider-box" style={{ marginBottom: 0 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
-                  <span>3. Captive Rooftop / Open-Access Solar Power Share</span>
-                  <strong className="mono" style={{ color: "#06b6d4" }}>
-                    {form.solar_share_pct}%
-                  </strong>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={form.solar_share_pct}
-                  onChange={(e) =>
-                    updateField("solar_share_pct", Number(e.target.value))
-                  }
-                />
-                {result && (
-                  <div
-                    style={{
-                      marginTop: 6,
-                      fontSize: "0.78rem",
-                      color: result.indirect_emissions_counted ? "#10b981" : "#94a3b8",
-                    }}
+                <div className="field">
+                  <label>CBAM CN Product Category</label>
+                  <select
+                    value={form.product_code}
+                    onChange={(e) => updateField("product_code", e.target.value)}
                   >
-                    {result.indirect_emissions_counted
-                      ? `2026 CBAM Electricity Scope Active: Saves €${result.solar_impact.cbam_tax_saved_eur.toLocaleString()} CBAM tax + ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e plant footprint.`
-                      : `CBAM Tax Saved: €0.00 (2026 metal rules exclude indirect electricity) · Plant Scope 2 Footprint Cut: ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e.`}
-                  </div>
-                )}
-              </div>
-            </div>
+                    <option value="steel_hrc">Hot-Rolled Steel Coils (CN 7208)</option>
+                    <option value="steel_fasteners">Steel Fasteners & Screws (CN 7318)</option>
+                    <option value="aluminium_ext">Aluminium Extrusions (CN 7604)</option>
+                    <option value="cement_portland">Portland Cement Clinker (CN 2523)</option>
+                  </select>
+                </div>
 
-            {/* ONE-CLICK EU IMPORTER EMAIL DRAFT */}
-            {result && (
-              <div className="card">
+                <div className="two-col">
+                  <div className="field">
+                    <label>2026 Quarter</label>
+                    <select
+                      value={form.quarter}
+                      onChange={(e) => updateField("quarter", e.target.value)}
+                    >
+                      <option value="Q1_2026">Q1 2026 (€75.36)</option>
+                      <option value="Q2_2026">Q2 2026 (€75.28)</option>
+                      <option value="Q3_2026">Q3 2026 (€82.32)</option>
+                      <option value="Q4_2026_EST">Q4 2026 Est. (€85.84)</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>This Shipment (tonnes)</label>
+                    <input
+                      type="number"
+                      value={form.export_tonnes}
+                      onChange={(e) => updateField("export_tonnes", Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label>EU Buyer&apos;s Total Annual CBAM Imports (tonnes — 50t limit check)</label>
+                  <input
+                    type="number"
+                    value={form.eu_buyer_annual_cbam_tonnes}
+                    onChange={(e) =>
+                      updateField("eu_buyer_annual_cbam_tonnes", Number(e.target.value))
+                    }
+                  />
+                </div>
+
+                <div className="two-col">
+                  <div className="field">
+                    <label>Total Output (tonnes)</label>
+                    <input
+                      type="number"
+                      value={form.total_production_tonnes}
+                      onChange={(e) =>
+                        updateField("total_production_tonnes", Number(e.target.value))
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Bought Precursors (t)</label>
+                    <input
+                      type="number"
+                      value={form.precursor_tonnes}
+                      onChange={(e) => updateField("precursor_tonnes", Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+
+                <div className="two-col">
+                  <div className="field">
+                    <label>Coal Consumed (t)</label>
+                    <input
+                      type="number"
+                      value={form.coal_tonnes}
+                      onChange={(e) => updateField("coal_tonnes", Number(e.target.value))}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Nat. Gas (1000 m³)</label>
+                    <input
+                      type="number"
+                      value={form.natural_gas_1000m3}
+                      onChange={(e) =>
+                        updateField("natural_gas_1000m3", Number(e.target.value))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="two-col">
+                  <div className="field">
+                    <label>Grid Power (MWh)</label>
+                    <input
+                      type="number"
+                      value={form.electricity_mwh}
+                      onChange={(e) => updateField("electricity_mwh", Number(e.target.value))}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Diesel (kL)</label>
+                    <input
+                      type="number"
+                      value={form.diesel_kl}
+                      onChange={(e) => updateField("diesel_kl", Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+
                 <div
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 10,
+                    marginTop: 14,
+                    paddingTop: 14,
+                    borderTop: "1px solid var(--border)",
                   }}
                 >
-                  <div className="section-title" style={{ marginBottom: 0 }}>
-                    <Sparkles size={18} color="#06b6d4" /> Auto-Drafted EU Buyer
-                    Estimate Email
+                  <div className="section-title" style={{ fontSize: "0.86rem" }}>
+                    <FileSpreadsheet size={16} color="#06b6d4" /> Batch Upload Monthly ERP CSV
                   </div>
-                  <button className="btn" onClick={copyEmail}>
-                    <Send size={14} /> {copiedEmail ? "Copied!" : "Copy Email"}
-                  </button>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <label className="btn" style={{ cursor: "pointer" }}>
+                      Upload Factory CSV
+                      <input
+                        type="file"
+                        accept=".csv"
+                        onChange={handleCsvUpload}
+                        style={{ display: "none" }}
+                      />
+                    </label>
+                    <button className="btn" onClick={downloadSampleCsv}>
+                      Sample CSV
+                    </button>
+                  </div>
+                  {uploadNote && (
+                    <p style={{ fontSize: "0.78rem", color: "#10b981", marginTop: 8 }}>
+                      {uploadNote}
+                    </p>
+                  )}
                 </div>
-                <div className="report-box mono">{buyerEmailDraft}</div>
               </div>
-            )}
-          </div>
-        </section>
-      </main>
-    </div>
-  );
-}
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                {result && (
+                  <div className="card">
+                    <div className="section-title">
+                      <Zap size={18} color="#f59e0b" /> Emission Intensity Comparison (tCO₂e per
+                      tonne)
+                    </div>
+
+                    <div className="bar-row">
+                      <div className="bar-meta">
+                        <span>EU Default Value for India (+10% 2026 Penalty Mark-Up)</span>
+                        <strong className="mono" style={{ color: "#f43f5e" }}>
+                          {result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t
+                        </strong>
+                      </div>
+                      <div className="bar-track">
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              (result.intensity_per_tonne.eu_default_with_10pct_markup /
+                                maxIntensity) *
+                                100
+                            )}%`,
+                            background: "#f43f5e",
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="bar-row">
+                      <div className="bar-meta">
+                        <span>Your Plant Unverified Actual Estimate (CBAM Scope)</span>
+                        <strong className="mono" style={{ color: "#10b981" }}>
+                          {result.intensity_per_tonne.actual_see} tCO₂e/t
+                        </strong>
+                      </div>
+                      <div className="bar-track">
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              (result.intensity_per_tonne.actual_see / maxIntensity) * 100
+                            )}%`,
+                            background: "#10b981",
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="bar-row" style={{ marginBottom: 0 }}>
+                      <div className="bar-meta">
+                        <span>2026 Actual SEFA Deduction (Col. A Process + Precursor BM*)</span>
+                        <strong className="mono" style={{ color: "#06b6d4" }}>
+                          {result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t
+                        </strong>
+                      </div>
+                      <div className="bar-track">
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              (result.intensity_per_tonne.sefa_actual_col_a_2026 / maxIntensity) *
+                                100
+                            )}%`,
+                            background: "#06b6d4",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="card">
+                  <div className="section-title">
+                    <Sliders size={18} color="#10b981" /> Decarbonization & Carbon-Tax
+                    Reduction Simulator
+                  </div>
+
+                  <div className="slider-box">
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
+                      <span>1. Increase Scrap / Recycled Input (Cuts Precursor CO₂)</span>
+                      <strong className="mono" style={{ color: "#10b981" }}>
+                        {form.scrap_increase_pct}%
+                      </strong>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="80"
+                      value={form.scrap_increase_pct}
+                      onChange={(e) =>
+                        updateField("scrap_increase_pct", Number(e.target.value))
+                      }
+                    />
+                  </div>
+
+                  <div className="slider-box">
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
+                      <span>2. Shift Thermal Kiln Fuel from Coal to Natural Gas</span>
+                      <strong className="mono" style={{ color: "#10b981" }}>
+                        {form.coal_to_gas_pct}%
+                      </strong>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={form.coal_to_gas_pct}
+                      onChange={(e) =>
+                        updateField("coal_to_gas_pct", Number(e.target.value))
+                      }
+                    />
+                  </div>
+
+                  <div className="slider-box" style={{ marginBottom: 0 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
+                      <span>3. Captive Rooftop / Open-Access Solar Power Share</span>
+                      <strong className="mono" style={{ color: "#06b6d4" }}>
+                        {form.solar_share_pct}%
+                      </strong>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={form.solar_share_pct}
+                      onChange={(e) =>
+                        updateField("solar_share_pct", Number(e.target.value))
+                      }
+                    />
+                    {result && (
+                      <div
+                        style={{
+                          marginTop: 6,
+                          fontSize: "0.78rem",
+                          color: result.indirect_emissions_counted ? "#10b981" : "#94a3b8",
+                        }}
+                      >
+                        {result.indirect_emissions_counted
+                          ? `2026 CBAM Electricity Scope Active: Saves €${result.solar_impact.cbam_tax_saved_eur.toLocaleString()} CBAM tax + ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e plant footprint.`
+                          : `CBAM Tax Saved: €0.00 (2026 metal rules exclude indirect electricity) · Plant Scope 2 Footprint Cut: ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e.`}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {result && (
+                  <div className="card">
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        marginBottom: 10,
+                      }}
+                    >
+                      <div className="section-title" style={{ marginBottom: 0 }}>
+                        <Sparkles size={18} color="#06b6d4" /> Auto-Drafted EU Buyer
+                        Estimate Email
+                      </div>
+                      <button className="btn" onClick={copyEmail}>
+                        <Send size={14} /> {copiedEmail ? "Copied!" : "Copy Email"}
+                      </button
