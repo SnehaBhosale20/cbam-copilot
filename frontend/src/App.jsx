@@ -8,7 +8,6 @@ import {
   Send,
   AlertTriangle,
   CheckCircle2,
-  Zap,
   Sparkles,
   Home,
   LayoutDashboard,
@@ -35,19 +34,28 @@ import {
   BookOpen,
   ExternalLink,
   RefreshCw,
+  Search,
+  Menu,
+  X,
 } from "lucide-react";
+import {
+  EmissionsBreakdownChart,
+  ComplianceAlertsCard,
+  CopilotDrawer,
+  generateCopilotReply,
+} from "./components/CbamChartsAndCopilot";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const TABS = [
-  { id: "home", label: "Home", icon: Home },
-  { id: "overall_status", label: "Overall Status", icon: LayoutDashboard },
-  { id: "calculations", label: "Calculations", icon: Calculator },
-  { id: "ai_advice", label: "AI Advice", icon: Bot },
-  { id: "proof_vault", label: "Proof Vault", icon: FolderLock },
-  { id: "green_finance", label: "Green Finance", icon: Landmark },
-  { id: "cbam_journey", label: "CBAM Journey", icon: Milestone },
-  { id: "rules", label: "Rules", icon: Scale },
+  { id: "home", label: "Home", icon: Home, sub: "Live emissions, Recharts analytics & decarbonization simulator" },
+  { id: "overall_status", label: "Overall Status", icon: LayoutDashboard, sub: "Document checklist, 30 Sept 2027 deadline & readiness score" },
+  { id: "calculations", label: "Calculations", icon: Calculator, sub: "Fixed-formula SEE, Column A/B SEFA & liability audit trail" },
+  { id: "ai_advice", label: "AI Advice", icon: Bot, sub: "Context-aware CBAM recommendations & supplier outreach drafts", isAi: true },
+  { id: "proof_vault", label: "Proof Vault", icon: FolderLock, sub: "Bills, renewable certificates, OCR confirmation & audit log" },
+  { id: "green_finance", label: "Green Finance", icon: Landmark, sub: "Consent-gated bank emissions & transition finance package" },
+  { id: "cbam_journey", label: "CBAM Journey", icon: Milestone, sub: "5-stage Indian exporter roadmap from scope to decarbonization" },
+  { id: "rules", label: "Rules", icon: Scale, sub: "EU Reg 2023/956 & 2025/2620 rulebook with human approval gate" },
 ];
 
 const PRODUCT_PARAMS = {
@@ -268,6 +276,18 @@ export default function App() {
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
 
+  // Layout & Copilot state
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState("");
+  const [vaultFilter, setVaultFilter] = useState("all");
+  const [copilotMessages, setCopilotMessages] = useState([
+    {
+      role: "ai",
+      text: "Audit Check Active (EU Reg 2023/956 & 2025/2620):\n\nI flagged 1 pending precursor mill certificate in Proof Vault (EV-2026-04: 5,200 t upstream slab input). Confirming supplier SEE data avoids +10% India default mark-ups before the 30 September 2027 filing deadline.\n\nClick any quick prompt below or ask a question about your live plant figures.",
+    },
+  ]);
+
   // Shared document readiness checklist
   const [docs, setDocs] = useState({
     utility_bills: true,
@@ -375,6 +395,16 @@ export default function App() {
 
   const toggleDoc = (key) => {
     setDocs((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const sendCopilotMessage = (promptText) => {
+    const reply = generateCopilotReply(promptText, { form, result, docs, vaultItems });
+    setCopilotMessages((prev) => [
+      ...prev,
+      { role: "user", text: promptText },
+      { role: "ai", text: reply },
+    ]);
+    setCopilotOpen(true);
   };
 
   const handleVaultFileSelect = (e) => {
@@ -688,14 +718,6 @@ Export Compliance Desk | ${result.factory_name}`
     setJourneyReportShared(true);
     setTimeout(() => setCopiedEmail(false), 2000);
   };
-
-  const maxIntensity = result
-    ? Math.max(
-        result.intensity_per_tonne.eu_default_with_10pct_markup,
-        result.intensity_per_tonne.actual_see,
-        2
-      ) * 1.1
-    : 5;
 
   const activeTabObj = TABS.find((t) => t.id === activeTab);
 
@@ -1053,1785 +1075,1777 @@ ${
     setPendingRuleChange((prev) => ({ ...prev, approverName: "" }));
   };
 
+  // Filtered vault & rules based on search bar
+  const searchLower = globalSearch.trim().toLowerCase();
+  const filteredVaultItems = vaultItems.filter((item) => {
+    const matchesFilter =
+      vaultFilter === "all" ||
+      (vaultFilter === "confirmed" && item.status === "Confirmed by User") ||
+      (vaultFilter === "pending" && item.status !== "Confirmed by User");
+    const matchesSearch =
+      !searchLower ||
+      item.docName.toLowerCase().includes(searchLower) ||
+      item.category.toLowerCase().includes(searchLower) ||
+      item.issuer.toLowerCase().includes(searchLower) ||
+      item.id.toLowerCase().includes(searchLower);
+    return matchesFilter && matchesSearch;
+  });
+
+  const filteredRules = rulesList.filter(
+    (r) =>
+      !searchLower ||
+      r.id.toLowerCase().includes(searchLower) ||
+      r.topic.toLowerCase().includes(searchLower) ||
+      r.currentRule.toLowerCase().includes(searchLower)
+  );
+
+  // Live prioritized AI Advice cards derived from current plant inputs
+  const advisoryCards = [
+    {
+      id: "adv-precursor",
+      priority: form.precursor_tonnes > 0 && !docs.precursor_mill_certs ? "High Impact" : "Verified",
+      tone: form.precursor_tonnes > 0 && !docs.precursor_mill_certs ? "amber" : "green",
+      title: "Eliminate Precursor Default Value Exposure",
+      detail:
+        form.precursor_tonnes > 0
+          ? `Upstream precursors contribute ${precursorCo2.toFixed(1)} tCO₂e (${form.precursor_tonnes} t input). Request verified SEE statements from your slab/billet supplier before 28 Feb 2027.`
+          : "Zero purchased precursors entered — full integrated direct boundary applies.",
+      prompt: "Draft supplier data chase email for missing precursor SEE certificate",
+      actionLabel: "Draft Supplier Email",
+    },
+    {
+      id: "adv-decarb",
+      priority: "Cost Lever",
+      tone: "indigo",
+      title: "Direct Emissions Decarbonization Levers",
+      detail: result?.indirect_emissions_counted
+        ? `For ${result.sector}, both direct fuel and electricity cut CBAM certificates. Combining captive solar (${form.solar_share_pct}%) with coal-to-gas (${form.coal_to_gas_pct}%) lowers immediate tax liability.`
+        : `For ${result?.sector || "Metals"} in 2026, only direct fuel & precursor cuts reduce CBAM certificates. Increasing scrap share (${form.scrap_increase_pct}%) or coal-to-gas (${form.coal_to_gas_pct}%) cuts tax; solar (${form.solar_share_pct}%) cuts plant Scope 2 CO₂.`,
+      prompt: "Explain my CBAM tax savings and best decarbonization lever",
+      actionLabel: "Analyze Savings",
+    },
+    {
+      id: "adv-threshold",
+      priority: result?.is_exempt_under_50t ? "Exempt Check" : "Filing Required",
+      tone: result?.is_exempt_under_50t ? "green" : "red",
+      title: "50-Tonne De Minimis & 30 September 2027 Verification",
+      detail: result?.is_exempt_under_50t
+        ? `EU buyer annual CBAM total is ${form.eu_buyer_annual_cbam_tonnes} t (<= 50 t/yr). Obtain written confirmation from the importer to document exemption under Reg. (EU) 2025/2083.`
+        : `EU buyer annual CBAM total is ${form.eu_buyer_annual_cbam_tonnes} t (> 50 t/yr). Schedule an accredited EU / ISO 14065 verifier site audit before 30 June 2027 to preserve €${result?.financial_impact?.net_savings_eur?.toLocaleString() || "0"} in savings.`,
+      prompt: "Check 50t threshold & scope and 30 Sept 2027 audit readiness",
+      actionLabel: "Run Pre-Flight Check",
+    },
+  ];
+
+  const selectTab = (tabId) => {
+    setActiveTab(tabId);
+    setMobileMenuOpen(false);
+  };
+
   return (
-    <div>
-      {/* TOP BAR */}
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-badge">
-            <ShieldCheck size={22} />
+    <div className="app-shell">
+      {mobileMenuOpen && (
+        <div className="backdrop" onClick={() => setMobileMenuOpen(false)} />
+      )}
+
+      {/* FIXED LEFT SIDEBAR (240px Midnight Slate) */}
+      <aside className={`sidebar ${mobileMenuOpen ? "mobile-open" : ""}`}>
+        <div className="sidebar-brand">
+          <div className="sidebar-logo">
+            <ShieldCheck size={19} />
           </div>
           <div>
             <h1>CarbonSetu</h1>
-            <p>EU CBAM 2026 Compliance & Carbon-Cost Copilot for Indian Exporters</p>
+            <p>EU CBAM 2026 Copilot</p>
           </div>
         </div>
 
-        <div className="top-actions">
-          <button className="btn" onClick={() => setForm(SAMPLE_PRESETS.pune_steel)}>
-            Pune Steel Plant
-          </button>
-          <button className="btn" onClick={() => setForm(SAMPLE_PRESETS.nalco_alu)}>
-            Odisha Aluminium
-          </button>
-          <button className="btn" onClick={() => setForm(SAMPLE_PRESETS.exempt_msme)}>
-            42t Buyer MSME Test
-          </button>
-          <button className="btn btn-primary" onClick={downloadCbamReport}>
-            <Download size={16} /> Export EU Buyer Report
-          </button>
-        </div>
-      </header>
+        <div className="sidebar-section-label">Compliance Workspace</div>
+        <nav className="sidebar-nav">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => selectTab(tab.id)}
+                className={`nav-item ${isActive ? "active" : ""} ${tab.isAi ? "ai-tab" : ""}`}
+              >
+                <Icon size={16} />
+                <span>{tab.label}</span>
+                {tab.isAi && <span className="nav-badge">AI</span>}
+              </button>
+            );
+          })}
+        </nav>
 
-      {/* NAVIGATION BAR */}
-      <nav
-        style={{
-          maxWidth: 1320,
-          margin: "18px auto 0",
-          padding: "0 20px",
-          display: "flex",
-          gap: 8,
-          flexWrap: "wrap",
-        }}
-      >
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={isActive ? "btn btn-primary" : "btn"}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 7,
-                padding: "9px 14px",
-                fontWeight: isActive ? 700 : 500,
-              }}
-            >
-              <Icon size={15} />
-              <span>{tab.label}</span>
+        <div className="sidebar-footer">
+          <div style={{ color: "#94A3B8", fontWeight: 600, fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+            Demo Plant Presets
+          </div>
+          <div className="preset-group">
+            <button className="preset-btn" onClick={() => setForm(SAMPLE_PRESETS.pune_steel)}>
+              Pune Steel Plant (CN 7208)
             </button>
-          );
-        })}
-      </nav>
-
-      <main className="container">
-        {!backendOnline && (
-          <div className="card" style={{ borderColor: "#f43f5e", marginBottom: 18 }}>
-            <span className="pill pill-red">
-              <AlertTriangle size={14} /> Backend offline — start uvicorn on port 8000
+            <button className="preset-btn" onClick={() => setForm(SAMPLE_PRESETS.nalco_alu)}>
+              Odisha Aluminium (CN 7604)
+            </button>
+            <button className="preset-btn" onClick={() => setForm(SAMPLE_PRESETS.exempt_msme)}>
+              42t Buyer MSME Test
+            </button>
+          </div>
+          <div style={{ marginTop: 10, display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 11, color: "#94A3B8" }}>
+            <span>FastAPI Engine</span>
+            <span style={{ color: backendOnline ? "#34D399" : "#FCA5A5", fontWeight: 600 }}>
+              {backendOnline ? "● Live" : "● Offline"}
             </span>
           </div>
-        )}
+        </div>
+      </aside>
 
-        {/* TAB 1: HOME */}
-        {activeTab === "home" && (
-          <>
-            {result && (
+      {/* MAIN CONTENT SHELL */}
+      <div className={`main-shell ${copilotOpen ? "copilot-open" : ""}`}>
+        {/* STICKY TOP HEADER BAR */}
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              className="mobile-menu-btn"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle Menu"
+            >
+              {mobileMenuOpen ? <X size={17} /> : <Menu size={17} />}
+            </button>
+            <div className="search-wrap">
+              <Search size={15} />
+              <input
+                className="search-input"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Search Proof Vault docs, CN rules, or compliance items..."
+              />
+            </div>
+          </div>
+
+          <div className="topbar-right">
+            <select
+              className="period-select mono"
+              value={form.quarter}
+              onChange={(e) => updateField("quarter", e.target.value)}
+              aria-label="Reporting Period"
+            >
+              <option value="Q1_2026">FY 2026 · Q1 (€75.36)</option>
+              <option value="Q2_2026">FY 2026 · Q2 (€75.28)</option>
+              <option value="Q3_2026">FY 2026 · Q3 (€82.32)</option>
+              <option value="Q4_2026_EST">FY 2026 · Q4 Est. (€85.84)</option>
+            </select>
+
+            <button className="btn btn-primary" onClick={downloadCbamReport}>
+              <Download size={15} /> Export EU Buyer Report
+            </button>
+
+            <button
+              className={copilotOpen ? "btn btn-indigo" : "btn btn-indigo-soft"}
+              onClick={() => setCopilotOpen((v) => !v)}
+            >
+              <Sparkles size={15} /> Ask Copilot
+            </button>
+          </div>
+        </header>
+
+        {/* WORKSPACE BODY */}
+        <main className="workspace">
+          <div className="page-header">
+            <div>
+              <h2 className="page-title">{activeTabObj?.label}</h2>
+              <p className="page-sub">
+                {form.factory_name} · {activeTabObj?.sub}
+              </p>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <span className="pill pill-slate mono">
+                Deadline: 30 Sept 2027
+              </span>
+              {result && (
+                <span className={result.is_exempt_under_50t ? "pill pill-green" : "pill pill-amber"}>
+                  {result.is_exempt_under_50t ? "≤ 50t De Minimis Check" : "Filing Required (> 50t)"}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {!backendOnline && (
+            <div className="card" style={{ borderColor: "#FECACA", background: "#FEF2F2", marginBottom: 18 }}>
+              <span className="pill pill-red">
+                <AlertTriangle size={14} /> Backend offline — start FastAPI / uvicorn on {API_BASE}
+              </span>
+            </div>
+          )}
+
+          {/* TAB 1: HOME */}
+          {activeTab === "home" && (
+            <>
+              {result && (
+                <section className="kpi-grid">
+                  <div className="card">
+                    <div className="kpi-label">
+                      <span>Actual SEE (CBAM Scope)</span>
+                      <span className="pill pill-amber">Unverified</span>
+                    </div>
+                    <div className="kpi-val mono">
+                      {result.intensity_per_tonne.actual_see}{" "}
+                      <span style={{ fontSize: 13, fontWeight: 500, color: "#64748B" }}>tCO₂e/t</span>
+                    </div>
+                    <div className="kpi-sub">
+                      Direct: <span className="mono">{result.intensity_per_tonne.direct_see}</span> · Indirect:{" "}
+                      <span className="mono">{result.intensity_per_tonne.indirect_see}</span> · Default (+10%):{" "}
+                      <span className="mono">{result.intensity_per_tonne.eu_default_with_10pct_markup}</span>
+                    </div>
+                  </div>
+
+                  <div className="card">
+                    <div className="kpi-label">
+                      <span>Est. EU Buyer CBAM Tax</span>
+                      <span className="pill pill-slate mono">€{result.certificate_price_eur}/t</span>
+                    </div>
+                    <div className="kpi-val mono">
+                      €{result.financial_impact.actual_liability_eur.toLocaleString()}
+                    </div>
+                    <div className="kpi-sub">
+                      <span className="mono">{result.financial_impact.actual_certificates}</span> certificates · Col. A SEFA:{" "}
+                      <span className="mono">{result.intensity_per_tonne.sefa_actual_col_a_2026}</span> tCO₂e/t
+                    </div>
+                  </div>
+
+                  <div className="card" style={{ borderColor: "#A7F3D0" }}>
+                    <div className="kpi-label">
+                      <span>Est. Penalty Saved</span>
+                      <span className="pill pill-green">vs. Default</span>
+                    </div>
+                    <div className="kpi-val mono" style={{ color: "#059669" }}>
+                      ₹{result.financial_impact.net_savings_inr_lakhs} L
+                    </div>
+                    <div className="kpi-sub">
+                      <span className="mono">€{result.financial_impact.net_savings_eur.toLocaleString()}</span> saved vs. EU default rate (€
+                      {result.financial_impact.default_liability_eur.toLocaleString()})
+                    </div>
+                  </div>
+
+                  <div className="card">
+                    <div className="kpi-label">
+                      <span>50t Importer Threshold</span>
+                      <span className="pill pill-slate mono">{form.export_tonnes} t ship</span>
+                    </div>
+                    <div style={{ marginTop: 4 }}>
+                      {result.is_exempt_under_50t ? (
+                        <span className="pill pill-green" style={{ fontSize: 12, padding: "5px 10px" }}>
+                          <CheckCircle2 size={14} /> MAY BE EXEMPT (≤ 50t/yr)
+                        </span>
+                      ) : (
+                        <span className="pill pill-red" style={{ fontSize: 12, padding: "5px 10px" }}>
+                          <AlertTriangle size={14} /> MANDATORY DECLARATION
+                        </span>
+                      )}
+                    </div>
+                    <div className="kpi-sub" style={{ marginTop: 8 }}>
+                      Buyer annual CBAM total: <strong className="mono">{result.eu_buyer_annual_cbam_tonnes} t</strong> ·{" "}
+                      {result.indirect_emissions_counted ? "Direct + Indirect Power" : "Direct + Precursors Only"}
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* ANALYTICS ROW (7/5 SPLIT): RECHARTS + COMPLIANCE ALERTS */}
+              {result && (
+                <section className="analytics-grid">
+                  <EmissionsBreakdownChart result={result} form={form} />
+                  <ComplianceAlertsCard
+                    form={form}
+                    result={result}
+                    docs={docs}
+                    vaultItems={vaultItems}
+                    onFixWithCopilot={sendCopilotMessage}
+                    onNavigate={selectTab}
+                  />
+                </section>
+              )}
+
+              {/* FACTORY INPUTS + SIMULATOR / BUYER EMAIL */}
+              <section className="main-grid">
+                <div className="card">
+                  <div className="section-title">
+                    <Factory size={17} color="#059669" /> Factory Production & Utility Logs
+                  </div>
+
+                  <div className="field">
+                    <label>Indian Installation Name</label>
+                    <input
+                      value={form.factory_name}
+                      onChange={(e) => updateField("factory_name", e.target.value)}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>CBAM CN Product Category</label>
+                    <select
+                      value={form.product_code}
+                      onChange={(e) => updateField("product_code", e.target.value)}
+                    >
+                      <option value="steel_hrc">Hot-Rolled Steel Coils (CN 7208)</option>
+                      <option value="steel_fasteners">Steel Fasteners & Screws (CN 7318)</option>
+                      <option value="aluminium_ext">Aluminium Extrusions (CN 7604)</option>
+                      <option value="cement_portland">Portland Cement Clinker (CN 2523)</option>
+                    </select>
+                  </div>
+
+                  <div className="two-col">
+                    <div className="field">
+                      <label>2026 Quarter</label>
+                      <select
+                        value={form.quarter}
+                        onChange={(e) => updateField("quarter", e.target.value)}
+                      >
+                        <option value="Q1_2026">Q1 2026 (€75.36)</option>
+                        <option value="Q2_2026">Q2 2026 (€75.28)</option>
+                        <option value="Q3_2026">Q3 2026 (€82.32)</option>
+                        <option value="Q4_2026_EST">Q4 2026 Est. (€85.84)</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label>This Shipment (tonnes)</label>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={form.export_tonnes}
+                        onChange={(e) => updateField("export_tonnes", Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>EU Buyer&apos;s Total Annual CBAM Imports (tonnes — 50t limit check)</label>
+                    <input
+                      className="mono"
+                      type="number"
+                      value={form.eu_buyer_annual_cbam_tonnes}
+                      onChange={(e) =>
+                        updateField("eu_buyer_annual_cbam_tonnes", Number(e.target.value))
+                      }
+                    />
+                  </div>
+
+                  <div className="two-col">
+                    <div className="field">
+                      <label>Total Output (tonnes)</label>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={form.total_production_tonnes}
+                        onChange={(e) =>
+                          updateField("total_production_tonnes", Number(e.target.value))
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Bought Precursors (t)</label>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={form.precursor_tonnes}
+                        onChange={(e) => updateField("precursor_tonnes", Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="two-col">
+                    <div className="field">
+                      <label>Coal Consumed (t)</label>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={form.coal_tonnes}
+                        onChange={(e) => updateField("coal_tonnes", Number(e.target.value))}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Nat. Gas (1000 m³)</label>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={form.natural_gas_1000m3}
+                        onChange={(e) =>
+                          updateField("natural_gas_1000m3", Number(e.target.value))
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="two-col">
+                    <div className="field">
+                      <label>Grid Power (MWh)</label>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={form.electricity_mwh}
+                        onChange={(e) => updateField("electricity_mwh", Number(e.target.value))}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Diesel (kL)</label>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={form.diesel_kl}
+                        onChange={(e) => updateField("diesel_kl", Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+                    <div className="section-title" style={{ fontSize: 13 }}>
+                      <FileSpreadsheet size={15} color="#059669" /> Batch Upload Monthly ERP CSV
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <label className="btn" style={{ cursor: "pointer" }}>
+                        Upload Factory CSV
+                        <input
+                          type="file"
+                          accept=".csv"
+                          onChange={handleCsvUpload}
+                          style={{ display: "none" }}
+                        />
+                      </label>
+                      <button className="btn" onClick={downloadSampleCsv}>
+                        Sample CSV
+                      </button>
+                    </div>
+                    {uploadNote && (
+                      <p style={{ fontSize: 12, color: "#047857", marginTop: 8, fontWeight: 500 }}>
+                        {uploadNote}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div className="card">
+                    <div className="section-title">
+                      <Sliders size={17} color="#059669" /> Decarbonization & Carbon-Tax Reduction Simulator
+                    </div>
+
+                    <div className="slider-box">
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                        <span>1. Increase Scrap / Recycled Input (Cuts Precursor CO₂)</span>
+                        <strong className="mono" style={{ color: "#059669" }}>
+                          {form.scrap_increase_pct}%
+                        </strong>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="80"
+                        value={form.scrap_increase_pct}
+                        onChange={(e) =>
+                          updateField("scrap_increase_pct", Number(e.target.value))
+                        }
+                      />
+                    </div>
+
+                    <div className="slider-box">
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                        <span>2. Shift Thermal Kiln Fuel from Coal to Natural Gas</span>
+                        <strong className="mono" style={{ color: "#059669" }}>
+                          {form.coal_to_gas_pct}%
+                        </strong>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        value={form.coal_to_gas_pct}
+                        onChange={(e) =>
+                          updateField("coal_to_gas_pct", Number(e.target.value))
+                        }
+                      />
+                    </div>
+
+                    <div className="slider-box" style={{ marginBottom: 0 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                        <span>3. Captive Rooftop / Open-Access Solar Power Share</span>
+                        <strong className="mono" style={{ color: "#0F172A" }}>
+                          {form.solar_share_pct}%
+                        </strong>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        value={form.solar_share_pct}
+                        onChange={(e) =>
+                          updateField("solar_share_pct", Number(e.target.value))
+                        }
+                      />
+                      {result && (
+                        <div
+                          style={{
+                            marginTop: 6,
+                            fontSize: 12,
+                            color: result.indirect_emissions_counted ? "#047857" : "#64748B",
+                          }}
+                        >
+                          {result.indirect_emissions_counted
+                            ? `2026 CBAM Electricity Scope Active: Saves €${result.solar_impact.cbam_tax_saved_eur.toLocaleString()} CBAM tax + ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e plant footprint.`
+                            : `CBAM Tax Saved: €0.00 (2026 metal rules exclude indirect electricity) · Plant Scope 2 Footprint Cut: ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e.`}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {result && (
+                    <div className="card">
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          marginBottom: 10,
+                          gap: 8,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div className="section-title" style={{ marginBottom: 0 }}>
+                          <Sparkles size={17} color="#4F46E5" /> Auto-Drafted EU Buyer Estimate Email
+                        </div>
+                        <button className="btn btn-sm" onClick={copyEmail}>
+                          <Send size={13} /> {copiedEmail ? "Copied!" : "Copy Email"}
+                        </button>
+                      </div>
+                      <div className="report-box mono">{buyerEmailDraft}</div>
+                    </div>
+                  )}
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* TAB 2: OVERALL STATUS */}
+          {activeTab === "overall_status" && result && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div className="card" style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+                <Info size={18} color="#4F46E5" style={{ flexShrink: 0, marginTop: 2 }} />
+                <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.55 }}>
+                  <strong style={{ color: "var(--text-main)" }}>What is Carbon Accounting?</strong>{" "}
+                  Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
+                  In CarbonSetu, every readiness status and score is computed using{" "}
+                  <strong>fixed deterministic formulas</strong> (never generative AI) from your metered fuel,
+                  precursor, and audit document logs.
+                </div>
+              </div>
+
               <section className="kpi-grid">
                 <div className="card">
                   <div className="kpi-label">
-                    <span>Actual SEE</span>
-                    <span className="pill pill-amber">Unverified Estimate</span>
+                    <span>Overall Compliance Status</span>
                   </div>
-                  <div className="kpi-val mono">
-                    {result.intensity_per_tonne.actual_see}{" "}
-                    <span style={{ fontSize: "0.95rem", color: "#94a3b8" }}>tCO₂e/t</span>
-                  </div>
-                  <div className="kpi-sub">
-                    vs. {result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t EU Default (+10% penalty)
-                  </div>
-                </div>
-
-                <div className="card">
-                  <div className="kpi-label">
-                    <span>Est. EU Buyer CBAM Tax</span>
-                    <span className="pill pill-amber">€{result.certificate_price_eur}/tCO₂</span>
-                  </div>
-                  <div className="kpi-val mono">
-                    €{result.financial_impact.actual_liability_eur.toLocaleString()}
-                  </div>
-                  <div className="kpi-sub">
-                    {result.financial_impact.actual_certificates} certificates (Col. A SEFA:{" "}
-                    {result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t)
-                  </div>
-                </div>
-
-                <div className="card" style={{ borderColor: "rgba(16, 185, 129, 0.5)" }}>
-                  <div className="kpi-label">
-                    <span>Est. Penalty Saved</span>
-                    <span className="pill pill-green">Unverified Estimate</span>
-                  </div>
-                  <div className="kpi-val mono" style={{ color: "#10b981" }}>
-                    ₹{result.financial_impact.net_savings_inr_lakhs} L
-                  </div>
-                  <div className="kpi-sub">
-                    €{result.financial_impact.net_savings_eur.toLocaleString()} saved vs. EU default rate
-                  </div>
-                </div>
-
-                <div className="card">
-                  <div className="kpi-label">
-                    <span>50t Importer Threshold</span>
-                  </div>
-                  <div style={{ marginTop: 6 }}>
-                    {result.is_exempt_under_50t ? (
-                      <span className="pill pill-green" style={{ fontSize: "0.82rem", padding: "6px 10px" }}>
-                        <CheckCircle2 size={15} /> MAY BE EXEMPT (Buyer ≤ 50t/yr)
+                  <div style={{ marginTop: 4 }}>
+                    {overallReadinessState === "Ready" && (
+                      <span className="pill pill-green" style={{ fontSize: 12.5, padding: "5px 11px" }}>
+                        <CheckCircle2 size={14} /> READY FOR FILING
                       </span>
-                    ) : (
-                      <span className="pill pill-red" style={{ fontSize: "0.82rem", padding: "6px 10px" }}>
-                        <AlertTriangle size={15} /> MANDATORY DECLARATION
+                    )}
+                    {overallReadinessState === "Needs Attention" && (
+                      <span className="pill pill-amber" style={{ fontSize: 12.5, padding: "5px 11px" }}>
+                        <AlertTriangle size={14} /> NEEDS ATTENTION
+                      </span>
+                    )}
+                    {overallReadinessState === "Overdue" && (
+                      <span className="pill pill-red" style={{ fontSize: 12.5, padding: "5px 11px" }}>
+                        <AlertTriangle size={14} /> OVERDUE ITEMS
                       </span>
                     )}
                   </div>
-                  <div className="kpi-sub" style={{ marginTop: 10 }}>
-                    Buyer annual CBAM total: {result.eu_buyer_annual_cbam_tonnes}t ·{" "}
-                    {result.indirect_emissions_counted
-                      ? "Direct + Indirect Power"
-                      : "Direct + Precursors Only"}
+                  <div className="kpi-sub" style={{ marginTop: 8 }}>
+                    {overdueCount} overdue · {attentionCount} needing action ·{" "}
+                    {actionItems.length - overdueCount - attentionCount} ready
                   </div>
+                </div>
+
+                <div className="card">
+                  <div className="kpi-label">
+                    <span>2026 Declaration Deadline</span>
+                    <span className="pill pill-amber">Statutory</span>
+                  </div>
+                  <div className="kpi-val mono" style={{ fontSize: 21, color: "#B45309" }}>
+                    30 Sept 2027
+                  </div>
+                  <div className="kpi-sub">
+                    Final EU importer deadline for 2026 annual CBAM declaration & certificate surrender
+                  </div>
+                </div>
+
+                <div className="card">
+                  <div className="kpi-label">
+                    <span>Missing Documents</span>
+                  </div>
+                  <div className="kpi-val mono">
+                    {overdueCount + attentionCount}{" "}
+                    <span style={{ fontSize: 13, fontWeight: 500, color: "#64748B" }}>
+                      of {actionItems.length} items
+                    </span>
+                  </div>
+                  <div className="kpi-sub">
+                    Toggle items below as documents arrive to recalculate readiness live
+                  </div>
+                </div>
+
+                <div className="card">
+                  <div className="kpi-label">
+                    <span>Optional Readiness Score</span>
+                    <button
+                      className="btn btn-sm"
+                      style={{ padding: "2px 8px", fontSize: 11 }}
+                      onClick={() => setShowReadinessScore((v) => !v)}
+                    >
+                      {showReadinessScore ? "Hide" : "Show"}
+                    </button>
+                  </div>
+                  {showReadinessScore ? (
+                    <>
+                      <div className="kpi-val mono" style={{ color: "#059669" }}>
+                        {totalReadinessScore}
+                        <span style={{ fontSize: 13, fontWeight: 500, color: "#64748B" }}>/100</span>
+                      </div>
+                      <div className="kpi-sub">
+                        Fixed formula: Data (30) + Intensity (30) + Progress (20) + Compliance (20)
+                      </div>
+                    </>
+                  ) : (
+                    <div className="kpi-sub" style={{ marginTop: 10 }}>
+                      Optional score hidden. Click <strong>Show</strong> to view fixed-formula score.
+                    </div>
+                  )}
                 </div>
               </section>
-            )}
 
-            <section className="main-grid">
               <div className="card">
                 <div className="section-title">
-                  <Factory size={18} color="#10b981" /> Factory Production & Utility Logs
+                  <Clock size={17} color="#B45309" /> Upcoming Deadlines, Alerts & Reminders
                 </div>
-
-                <div className="field">
-                  <label>Indian Installation Name</label>
-                  <input
-                    value={form.factory_name}
-                    onChange={(e) => updateField("factory_name", e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>CBAM CN Product Category</label>
-                  <select
-                    value={form.product_code}
-                    onChange={(e) => updateField("product_code", e.target.value)}
-                  >
-                    <option value="steel_hrc">Hot-Rolled Steel Coils (CN 7208)</option>
-                    <option value="steel_fasteners">Steel Fasteners & Screws (CN 7318)</option>
-                    <option value="aluminium_ext">Aluminium Extrusions (CN 7604)</option>
-                    <option value="cement_portland">Portland Cement Clinker (CN 2523)</option>
-                  </select>
-                </div>
-
-                <div className="two-col">
-                  <div className="field">
-                    <label>2026 Quarter</label>
-                    <select
-                      value={form.quarter}
-                      onChange={(e) => updateField("quarter", e.target.value)}
-                    >
-                      <option value="Q1_2026">Q1 2026 (€75.36)</option>
-                      <option value="Q2_2026">Q2 2026 (€75.28)</option>
-                      <option value="Q3_2026">Q3 2026 (€82.32)</option>
-                      <option value="Q4_2026_EST">Q4 2026 Est. (€85.84)</option>
-                    </select>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 12 }}>
+                  <div className="slider-box" style={{ marginBottom: 0 }}>
+                    <div style={{ fontSize: 11.5, color: "#B45309", fontWeight: 700 }}>
+                      REMINDER 1 · 15 JAN 2027 (EXPORTER)
+                    </div>
+                    <div style={{ fontSize: 12.8, marginTop: 5, color: "var(--text-secondary)" }}>
+                      Lock Q1–Q4 2026 fuel, grid power, and production logs before sharing preliminary SEE with EU buyers.
+                    </div>
                   </div>
-                  <div className="field">
-                    <label>This Shipment (tonnes)</label>
-                    <input
-                      type="number"
-                      value={form.export_tonnes}
-                      onChange={(e) => updateField("export_tonnes", Number(e.target.value))}
-                    />
+                  <div className="slider-box" style={{ marginBottom: 0 }}>
+                    <div style={{ fontSize: 11.5, color: "#4338CA", fontWeight: 700 }}>
+                      REMINDER 2 · 30 JUN 2027 (VERIFIER)
+                    </div>
+                    <div style={{ fontSize: 12.8, marginTop: 5, color: "var(--text-secondary)" }}>
+                      Complete accredited EU / ISO 14065 verifier site inspection so actual SEE replaces +10% default penalties.
+                    </div>
                   </div>
-                </div>
-
-                <div className="field">
-                  <label>EU Buyer&apos;s Total Annual CBAM Imports (tonnes — 50t limit check)</label>
-                  <input
-                    type="number"
-                    value={form.eu_buyer_annual_cbam_tonnes}
-                    onChange={(e) =>
-                      updateField("eu_buyer_annual_cbam_tonnes", Number(e.target.value))
-                    }
-                  />
-                </div>
-
-                <div className="two-col">
-                  <div className="field">
-                    <label>Total Output (tonnes)</label>
-                    <input
-                      type="number"
-                      value={form.total_production_tonnes}
-                      onChange={(e) =>
-                        updateField("total_production_tonnes", Number(e.target.value))
-                      }
-                    />
+                  <div className="slider-box" style={{ marginBottom: 0 }}>
+                    <div style={{ fontSize: 11.5, color: "#B91C1C", fontWeight: 700 }}>
+                      STATUTORY DEADLINE · 30 SEPTEMBER 2027
+                    </div>
+                    <div style={{ fontSize: 12.8, marginTop: 5, color: "var(--text-secondary)" }}>
+                      EU importer must file the 2026 annual CBAM declaration and surrender CBAM certificates by <strong>30 September 2027</strong>.
+                    </div>
                   </div>
-                  <div className="field">
-                    <label>Bought Precursors (t)</label>
-                    <input
-                      type="number"
-                      value={form.precursor_tonnes}
-                      onChange={(e) => updateField("precursor_tonnes", Number(e.target.value))}
-                    />
-                  </div>
-                </div>
-
-                <div className="two-col">
-                  <div className="field">
-                    <label>Coal Consumed (t)</label>
-                    <input
-                      type="number"
-                      value={form.coal_tonnes}
-                      onChange={(e) => updateField("coal_tonnes", Number(e.target.value))}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Nat. Gas (1000 m³)</label>
-                    <input
-                      type="number"
-                      value={form.natural_gas_1000m3}
-                      onChange={(e) =>
-                        updateField("natural_gas_1000m3", Number(e.target.value))
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="two-col">
-                  <div className="field">
-                    <label>Grid Power (MWh)</label>
-                    <input
-                      type="number"
-                      value={form.electricity_mwh}
-                      onChange={(e) => updateField("electricity_mwh", Number(e.target.value))}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Diesel (kL)</label>
-                    <input
-                      type="number"
-                      value={form.diesel_kl}
-                      onChange={(e) => updateField("diesel_kl", Number(e.target.value))}
-                    />
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    marginTop: 14,
-                    paddingTop: 14,
-                    borderTop: "1px solid var(--border)",
-                  }}
-                >
-                  <div className="section-title" style={{ fontSize: "0.86rem" }}>
-                    <FileSpreadsheet size={16} color="#06b6d4" /> Batch Upload Monthly ERP CSV
-                  </div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <label className="btn" style={{ cursor: "pointer" }}>
-                      Upload Factory CSV
-                      <input
-                        type="file"
-                        accept=".csv"
-                        onChange={handleCsvUpload}
-                        style={{ display: "none" }}
-                      />
-                    </label>
-                    <button className="btn" onClick={downloadSampleCsv}>
-                      Sample CSV
-                    </button>
-                  </div>
-                  {uploadNote && (
-                    <p style={{ fontSize: "0.78rem", color: "#10b981", marginTop: 8 }}>
-                      {uploadNote}
-                    </p>
-                  )}
                 </div>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-                {result && (
-                  <div className="card">
-                    <div className="section-title">
-                      <Zap size={18} color="#f59e0b" /> Emission Intensity Comparison (tCO₂e per
-                      tonne)
-                    </div>
+              <div className="card">
+                <div className="section-title">
+                  <FileWarning size={17} color="#B91C1C" /> Document Checklist, Missing Evidence & Who Must Act
+                </div>
+                <p style={{ color: "var(--text-muted)", fontSize: 12.8, marginTop: -6, marginBottom: 14 }}>
+                  Click any status button to mark a document received or pending — readiness status and score recalculate immediately using fixed rules.
+                </p>
 
-                    <div className="bar-row">
-                      <div className="bar-meta">
-                        <span>EU Default Value for India (+10% 2026 Penalty Mark-Up)</span>
-                        <strong className="mono" style={{ color: "#f43f5e" }}>
-                          {result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t
-                        </strong>
-                      </div>
-                      <div className="bar-track">
-                        <div
-                          className="bar-fill"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              (result.intensity_per_tonne.eu_default_with_10pct_markup /
-                                maxIntensity) *
-                                100
-                            )}%`,
-                            background: "#f43f5e",
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="bar-row">
-                      <div className="bar-meta">
-                        <span>Your Plant Unverified Actual Estimate (CBAM Scope)</span>
-                        <strong className="mono" style={{ color: "#10b981" }}>
-                          {result.intensity_per_tonne.actual_see} tCO₂e/t
-                        </strong>
-                      </div>
-                      <div className="bar-track">
-                        <div
-                          className="bar-fill"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              (result.intensity_per_tonne.actual_see / maxIntensity) * 100
-                            )}%`,
-                            background: "#10b981",
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="bar-row" style={{ marginBottom: 0 }}>
-                      <div className="bar-meta">
-                        <span>2026 Actual SEFA Deduction (Col. A Process + Precursor BM*)</span>
-                        <strong className="mono" style={{ color: "#06b6d4" }}>
-                          {result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t
-                        </strong>
-                      </div>
-                      <div className="bar-track">
-                        <div
-                          className="bar-fill"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              (result.intensity_per_tonne.sefa_actual_col_a_2026 / maxIntensity) *
-                                100
-                            )}%`,
-                            background: "#06b6d4",
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="card">
-                  <div className="section-title">
-                    <Sliders size={18} color="#10b981" /> Decarbonization & Carbon-Tax
-                    Reduction Simulator
-                  </div>
-
-                  <div className="slider-box">
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
-                      <span>1. Increase Scrap / Recycled Input (Cuts Precursor CO₂)</span>
-                      <strong className="mono" style={{ color: "#10b981" }}>
-                        {form.scrap_increase_pct}%
-                      </strong>
-                    </div>
-                    <input
-                      type="range"
-                      min="0"
-                      max="80"
-                      value={form.scrap_increase_pct}
-                      onChange={(e) =>
-                        updateField("scrap_increase_pct", Number(e.target.value))
-                      }
-                    />
-                  </div>
-
-                  <div className="slider-box">
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
-                      <span>2. Shift Thermal Kiln Fuel from Coal to Natural Gas</span>
-                      <strong className="mono" style={{ color: "#10b981" }}>
-                        {form.coal_to_gas_pct}%
-                      </strong>
-                    </div>
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={form.coal_to_gas_pct}
-                      onChange={(e) =>
-                        updateField("coal_to_gas_pct", Number(e.target.value))
-                      }
-                    />
-                  </div>
-
-                  <div className="slider-box" style={{ marginBottom: 0 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
-                      <span>3. Captive Rooftop / Open-Access Solar Power Share</span>
-                      <strong className="mono" style={{ color: "#06b6d4" }}>
-                        {form.solar_share_pct}%
-                      </strong>
-                    </div>
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={form.solar_share_pct}
-                      onChange={(e) =>
-                        updateField("solar_share_pct", Number(e.target.value))
-                      }
-                    />
-                    {result && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {actionItems.map((item) => {
+                    const isReady = item.status === "Ready";
+                    const isOverdue = item.status === "Overdue";
+                    return (
                       <div
+                        key={item.id}
+                        className="slider-box"
                         style={{
-                          marginTop: 6,
-                          fontSize: "0.78rem",
-                          color: result.indirect_emissions_counted ? "#10b981" : "#94a3b8",
+                          marginBottom: 0,
+                          display: "flex",
+                          flexWrap: "wrap",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 12,
                         }}
                       >
-                        {result.indirect_emissions_counted
-                          ? `2026 CBAM Electricity Scope Active: Saves €${result.solar_impact.cbam_tax_saved_eur.toLocaleString()} CBAM tax + ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e plant footprint.`
-                          : `CBAM Tax Saved: €0.00 (2026 metal rules exclude indirect electricity) · Plant Scope 2 Footprint Cut: ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e.`}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {result && (
-                  <div className="card">
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: 10,
-                      }}
-                    >
-                      <div className="section-title" style={{ marginBottom: 0 }}>
-                        <Sparkles size={18} color="#06b6d4" /> Auto-Drafted EU Buyer
-                        Estimate Email
-                      </div>
-                      <button className="btn" onClick={copyEmail}>
-                        <Send size={14} /> {copiedEmail ? "Copied!" : "Copy Email"}
-                      </button>
-                    </div>
-                    <div className="report-box mono">{buyerEmailDraft}</div>
-                  </div>
-                )}
-              </div>
-            </section>
-          </>
-        )}
-
-        {/* TAB 2: OVERALL STATUS */}
-        {activeTab === "overall_status" && result && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            <div
-              className="card"
-              style={{
-                borderColor: "rgba(6, 182, 212, 0.45)",
-                display: "flex",
-                alignItems: "flex-start",
-                gap: 12,
-              }}
-            >
-              <Info size={20} color="#06b6d4" style={{ flexShrink: 0, marginTop: 2 }} />
-              <div style={{ fontSize: "0.88rem", color: "#cbd5e1", lineHeight: 1.5 }}>
-                <strong style={{ color: "#f8fafc" }}>What is Carbon Accounting?</strong>{" "}
-                Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
-                In CarbonSetu, every readiness status and score is computed using{" "}
-                <strong>fixed deterministic formulas</strong> (never generative AI) from your metered fuel,
-                precursor, and audit document logs.
-              </div>
-            </div>
-
-            <section className="kpi-grid">
-              <div
-                className="card"
-                style={{
-                  borderColor:
-                    overallReadinessState === "Ready"
-                      ? "rgba(16, 185, 129, 0.55)"
-                      : overallReadinessState === "Overdue"
-                      ? "rgba(244, 63, 94, 0.55)"
-                      : "rgba(245, 158, 11, 0.55)",
-                }}
-              >
-                <div className="kpi-label">
-                  <span>Overall Compliance Status</span>
-                </div>
-                <div style={{ marginTop: 6 }}>
-                  {overallReadinessState === "Ready" && (
-                    <span className="pill pill-green" style={{ fontSize: "0.88rem", padding: "6px 12px" }}>
-                      <CheckCircle2 size={16} /> READY FOR FILING
-                    </span>
-                  )}
-                  {overallReadinessState === "Needs Attention" && (
-                    <span className="pill pill-amber" style={{ fontSize: "0.88rem", padding: "6px 12px" }}>
-                      <AlertTriangle size={16} /> NEEDS ATTENTION
-                    </span>
-                  )}
-                  {overallReadinessState === "Overdue" && (
-                    <span className="pill pill-red" style={{ fontSize: "0.88rem", padding: "6px 12px" }}>
-                      <AlertTriangle size={16} /> OVERDUE ITEMS
-                    </span>
-                  )}
-                </div>
-                <div className="kpi-sub" style={{ marginTop: 10 }}>
-                  {overdueCount} overdue · {attentionCount} needing action ·{" "}
-                  {actionItems.length - overdueCount - attentionCount} ready
-                </div>
-              </div>
-
-              <div className="card" style={{ borderColor: "rgba(245, 158, 11, 0.45)" }}>
-                <div className="kpi-label">
-                  <span>2026 Declaration Deadline</span>
-                  <span className="pill pill-amber">Statutory</span>
-                </div>
-                <div className="kpi-val mono" style={{ fontSize: "1.35rem", color: "#f59e0b" }}>
-                  30 Sept 2027
-                </div>
-                <div className="kpi-sub">
-                  Final EU importer deadline for 2026 annual CBAM declaration & certificate surrender
-                </div>
-              </div>
-
-              <div className="card">
-                <div className="kpi-label">
-                  <span>Missing Documents</span>
-                </div>
-                <div className="kpi-val mono">
-                  {overdueCount + attentionCount}{" "}
-                  <span style={{ fontSize: "0.95rem", color: "#94a3b8" }}>
-                    of {actionItems.length} items
-                  </span>
-                </div>
-                <div className="kpi-sub">
-                  Toggle items below as documents arrive to recalculate readiness live
-                </div>
-              </div>
-
-              <div className="card">
-                <div className="kpi-label">
-                  <span>Optional Readiness Score</span>
-                  <button
-                    className="btn"
-                    style={{ padding: "3px 8px", fontSize: "0.72rem" }}
-                    onClick={() => setShowReadinessScore((v) => !v)}
-                  >
-                    {showReadinessScore ? "Hide" : "Show"}
-                  </button>
-                </div>
-                {showReadinessScore ? (
-                  <>
-                    <div className="kpi-val mono" style={{ color: "#10b981" }}>
-                      {totalReadinessScore}
-                      <span style={{ fontSize: "0.95rem", color: "#94a3b8" }}>/100</span>
-                    </div>
-                    <div className="kpi-sub">
-                      Fixed formula: Data (30) + Intensity (30) + Progress (20) + Compliance (20)
-                    </div>
-                  </>
-                ) : (
-                  <div className="kpi-sub" style={{ marginTop: 12 }}>
-                    Optional score hidden. Click <strong>Show</strong> to view fixed-formula score.
-                  </div>
-                )}
-              </div>
-            </section>
-
-            <div className="card" style={{ borderColor: "rgba(245, 158, 11, 0.4)" }}>
-              <div className="section-title">
-                <Clock size={18} color="#f59e0b" /> Upcoming Deadlines, Alerts & Reminders
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
-                <div className="slider-box" style={{ marginBottom: 0 }}>
-                  <div style={{ fontSize: "0.78rem", color: "#f59e0b", fontWeight: 700 }}>
-                    REMINDER 1 · 15 JAN 2027 (EXPORTER)
-                  </div>
-                  <div style={{ fontSize: "0.86rem", marginTop: 4 }}>
-                    Lock Q1–Q4 2026 fuel, grid power, and production logs before sharing preliminary SEE with EU buyers.
-                  </div>
-                </div>
-                <div className="slider-box" style={{ marginBottom: 0 }}>
-                  <div style={{ fontSize: "0.78rem", color: "#06b6d4", fontWeight: 700 }}>
-                    REMINDER 2 · 30 JUN 2027 (VERIFIER)
-                  </div>
-                  <div style={{ fontSize: "0.86rem", marginTop: 4 }}>
-                    Complete accredited EU / ISO 14065 verifier site inspection so actual SEE replaces +10% default penalties.
-                  </div>
-                </div>
-                <div className="slider-box" style={{ marginBottom: 0 }}>
-                  <div style={{ fontSize: "0.78rem", color: "#f43f5e", fontWeight: 700 }}>
-                    STATUTORY DEADLINE · 30 SEPTEMBER 2027
-                  </div>
-                  <div style={{ fontSize: "0.86rem", marginTop: 4 }}>
-                    EU importer must file the 2026 annual CBAM declaration and surrender CBAM certificates by <strong>30 September 2027</strong>.
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="section-title">
-                <FileWarning size={18} color="#f43f5e" /> Document Checklist, Missing Evidence & Who Must Act
-              </div>
-              <p style={{ color: "#94a3b8", fontSize: "0.84rem", marginBottom: 14 }}>
-                Click any document status button to mark it received or pending—status and score update immediately using fixed rules.
-              </p>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {actionItems.map((item) => {
-                  const isReady = item.status === "Ready";
-                  const isOverdue = item.status === "Overdue";
-                  return (
-                    <div
-                      key={item.id}
-                      className="slider-box"
-                      style={{
-                        marginBottom: 0,
-                        display: "flex",
-                        flexWrap: "wrap",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 12,
-                      }}
-                    >
-                      <div style={{ flex: "1 1 380px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                          <strong style={{ fontSize: "0.9rem" }}>{item.title}</strong>
-                          <span
-                            className={
-                              isReady ? "pill pill-green" : isOverdue ? "pill pill-red" : "pill pill-amber"
-                            }
-                          >
-                            {item.status}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 4 }}>
-                          {item.reason}
-                        </div>
-                        <div
-                          style={{
-                            display: "flex",
-                            gap: 16,
-                            flexWrap: "wrap",
-                            fontSize: "0.78rem",
-                            color: "#cbd5e1",
-                            marginTop: 6,
-                          }}
-                        >
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                            <UserCheck size={14} color="#06b6d4" />
-                            <strong>Who must act:</strong> {item.owner}
-                          </span>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                            <Clock size={14} color="#f59e0b" />
-                            <strong>Target / Deadline:</strong> {item.dueDate}
-                          </span>
-                        </div>
-                      </div>
-
-                      <button
-                        className={isReady ? "btn" : "btn btn-primary"}
-                        onClick={() => toggleDoc(item.id)}
-                        style={{ minWidth: 145 }}
-                      >
-                        {isReady ? "Mark Missing" : "Mark Received"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {showReadinessScore && (
-              <div className="card" style={{ borderColor: "rgba(16, 185, 129, 0.45)" }}>
-                <div className="section-title">
-                  <Award size={18} color="#10b981" /> Optional Carbon Readiness Score (Fixed Formula:{" "}
-                  {totalReadinessScore} / 100)
-                </div>
-
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                    gap: 12,
-                    marginBottom: 16,
-                  }}
-                >
-                  <div className="slider-box" style={{ marginBottom: 0 }}>
-                    <div style={{ fontSize: "0.78rem", color: "#94a3b8" }}>1. DATA QUALITY</div>
-                    <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#10b981" }}>
-                      {dataQualityPts} / 30 pts
-                    </div>
-                    <div style={{ fontSize: "0.78rem", color: "#cbd5e1", marginTop: 4 }}>
-                      10 pts each: Utility bills, production logs & precursor certificates.
-                    </div>
-                  </div>
-
-                  <div className="slider-box" style={{ marginBottom: 0 }}>
-                    <div style={{ fontSize: "0.78rem", color: "#94a3b8" }}>2. EMISSION INTENSITY</div>
-                    <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#10b981" }}>
-                      {intensityPts} / 30 pts
-                    </div>
-                    <div style={{ fontSize: "0.78rem", color: "#cbd5e1", marginTop: 4 }}>
-                      Fixed ratio: Actual SEE ({actualSeeVal}) vs. EU Default ({defaultSeeVal}).
-                    </div>
-                  </div>
-
-                  <div className="slider-box" style={{ marginBottom: 0 }}>
-                    <div style={{ fontSize: "0.78rem", color: "#94a3b8" }}>3. DECARBONIZATION PROGRESS</div>
-                    <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#06b6d4" }}>
-                      {progressPts} / 20 pts
-                    </div>
-                    <div style={{ fontSize: "0.78rem", color: "#cbd5e1", marginTop: 4 }}>
-                      Scrap ({form.scrap_increase_pct}%), Coal→Gas ({form.coal_to_gas_pct}%), Solar ({form.solar_share_pct}%).
-                    </div>
-                  </div>
-
-                  <div className="slider-box" style={{ marginBottom: 0 }}>
-                    <div style={{ fontSize: "0.78rem", color: "#94a3b8" }}>4. COMPLIANCE & AUDIT</div>
-                    <div className="mono" style={{ fontSize: "1.2rem", fontWeight: 700, color: "#f59e0b" }}>
-                      {compliancePts} / 20 pts
-                    </div>
-                    <div style={{ fontSize: "0.78rem", color: "#cbd5e1", marginTop: 4 }}>
-                      Methodology plan (7), verifier sign-off (8), buyer 50t confirmation (5).
-                    </div>
-                  </div>
-                </div>
-
-                <div className="report-box mono" style={{ marginBottom: 14 }}>
-                  <strong style={{ color: "#10b981" }}>Fixed-Formula Score Reasons & Ways to Improve:</strong>
-                  {scoreImprovements.length > 0 ? (
-                    scoreImprovements.map((tip, idx) => `\n${idx + 1}. ${tip}`).join("")
-                  ) : (
-                    "\nAll fixed-formula readiness criteria are satisfied (100/100)."
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    fontSize: "0.82rem",
-                    color: "#cbd5e1",
-                    background: "rgba(15, 23, 42, 0.7)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 10,
-                    padding: 12,
-                    lineHeight: 1.55,
-                  }}
-                >
-                  <div>
-                    • <strong>Green Lending Note:</strong> A better score may help get lower interest; the lender decides.
-                  </div>
-                  <div style={{ marginTop: 4 }}>
-                    • <strong>Regulatory Note (India):</strong> Get legal advice on whether your score counts as an ESG rating that needs SEBI registration.
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 3: CALCULATIONS */}
-        {activeTab === "calculations" && result && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            <div className="card">
-              <div className="section-title" style={{ fontSize: "1.05rem" }}>
-                <Calculator size={19} color="#10b981" />
-                <span>Step-by-Step Formula Audit Trail — {result.factory_name}</span>
-                <span className="pill pill-amber" style={{ marginLeft: "auto" }}>
-                  Reg. (EU) 2023/956 & Impl. Reg. 2025/2620
-                </span>
-              </div>
-              <p style={{ color: "#94a3b8", fontSize: "0.88rem", marginTop: 4 }}>
-                Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
-                Below is the fixed-formula breakdown showing how every number on the <strong>Home</strong> tab and{" "}
-                <strong>EU Buyer Report</strong> is calculated.
-              </p>
-            </div>
-
-            <div className="main-grid">
-              <div className="card">
-                <div className="section-title">
-                  1. Direct Fuel, Precursor & Electricity Emissions (tCO₂e)
-                </div>
-
-                <div className="report-box mono" style={{ marginBottom: 14 }}>
-                  <strong style={{ color: "#10b981" }}>Step 1A — Direct Combustion CO₂ (IPCC Factors):</strong>
-                  {"\n"}Formula: (Eff_Coal × 2.42) + (Eff_Gas × 1.95) + (Diesel × 2.68)
-                  {"\n"}Values : ({effCoal.toFixed(1)}t × 2.42) + ({effGas.toFixed(1)}k m³ × 1.95) + ({form.diesel_kl} kL × 2.68)
-                  {"\n"}Result : <strong>{directFuelCo2.toFixed(2)} tCO₂e</strong>
-                </div>
-
-                <div className="report-box mono" style={{ marginBottom: 14 }}>
-                  <strong style={{ color: "#10b981" }}>Step 1B — Embedded Precursor CO₂:</strong>
-                  {"\n"}Formula: Precursor_Tonnes × Precursor_EF × (1 − 0.78 × Scrap_Increase%)
-                  {"\n"}Values : {form.precursor_tonnes}t × {pCfg.precursor_ef} tCO₂e/t × {scrapFactor.toFixed(3)}
-                  {"\n"}Result : <strong>{precursorCo2.toFixed(2)} tCO₂e</strong>
-                </div>
-
-                <div className="report-box mono" style={{ marginBottom: 0 }}>
-                  <strong style={{ color: "#06b6d4" }}>Step 1C — Indirect Grid Electricity CO₂ (CEA 0.716 tCO₂e/MWh):</strong>
-                  {"\n"}Formula: Grid_MWh × (1 − Solar%) × 0.716
-                  {"\n"}Values : {form.electricity_mwh} MWh × {(1 - form.solar_share_pct / 100).toFixed(2)} × 0.716 ={" "}
-                  <strong>{indirectCo2.toFixed(2)} tCO₂e</strong>
-                  {"\n"}2026 CBAM Rule:{" "}
-                  {result.indirect_emissions_counted
-                    ? "INCLUDED in CBAM SEE (Cement sector)"
-                    : "EXCLUDED from 2026 CBAM SEE (Iron/Steel & Aluminium)"}
-                </div>
-              </div>
-
-              <div className="card">
-                <div className="section-title">
-                  2. Specific Embedded Emissions (SEE) & 2026 SEFA Benchmark
-                </div>
-
-                <div className="report-box mono" style={{ marginBottom: 14 }}>
-                  <strong style={{ color: "#10b981" }}>Step 2A — Unverified Actual SEE (per tonne output):</strong>
-                  {"\n"}Formula: (Direct_Fuel_CO₂ + Precursor_CO₂{result.indirect_emissions_counted ? " + Indirect_CO₂" : ""}) ÷ Total_Output
-                  {"\n"}Values : ({directFuelCo2.toFixed(2)} + {precursorCo2.toFixed(2)}
-                  {result.indirect_emissions_counted ? ` + ${indirectCo2.toFixed(2)}` : ""}) ÷ {form.total_production_tonnes}t
-                  {"\n"}Result : <strong>{result.intensity_per_tonne.actual_see} tCO₂e/t</strong>
-                </div>
-
-                <div className="report-box mono" style={{ marginBottom: 14 }}>
-                  <strong style={{ color: "#06b6d4" }}>Step 2B — 2026 Actual SEFA Free Allocation Deduction (Col. A):</strong>
-                  {"\n"}Formula: 0.975 × (Process_BM* + Precursor_Ratio × Precursor_BM*)
-                  {form.precursor_tonnes > 0
-                    ? `\nValues : 0.975 × (${pCfg.process_bm_col_a} + ${precursorRatio.toFixed(3)} × ${pCfg.precursor_bm_col_a})`
-                    : `\nValues : 0.975 × ${pCfg.eu_benchmark_col_b} (Integrated zero-precursor fallback)`}
-                  {"\n"}Result : <strong>{result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t</strong>
-                </div>
-
-                <div className="report-box mono" style={{ marginBottom: 0 }}>
-                  <strong style={{ color: "#f43f5e" }}>Step 2C — Marked-Up India Default Value (+10% 2026 Penalty):</strong>
-                  {"\n"}Formula: India_Default_Base × 1.10
-                  {"\n"}Values : {pCfg.india_default_base} tCO₂e/t × 1.10 ={" "}
-                  <strong>{result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t</strong>
-                  {"\n"}Col. B Default SEFA: 0.975 × {pCfg.eu_benchmark_col_b} ={" "}
-                  <strong>{result.intensity_per_tonne.sefa_default_col_b_2026} tCO₂e/t</strong>
-                </div>
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="section-title">
-                3. CBAM Certificates, EU Buyer Tax (€) & Penalty Savings (₹ Lakhs)
-              </div>
-              <div className="report-box mono" style={{ marginBottom: 0 }}>
-                <strong style={{ color: "#f59e0b" }}>Step 3A — 50-Tonne Cumulative EU Importer Check:</strong>
-                {"\n"}max(Buyer_Annual_Imports, This_Shipment) = max({form.eu_buyer_annual_cbam_tonnes}t, {form.export_tonnes}t) ={" "}
-                <strong>{result.eu_buyer_annual_cbam_tonnes}t</strong> →{" "}
-                {result.is_exempt_under_50t ? "≤ 50t (MAY BE EXEMPT)" : "> 50t (MANDATORY SURRENDER due 30 September 2027)"}
-                {"\n\n"}
-                <strong style={{ color: "#10b981" }}>Step 3B — Actual Data Liability ({result.quarter} @ €{result.certificate_price_eur}/tCO₂e):</strong>
-                {"\n"}Actual Certificates = max(0, {result.intensity_per_tonne.actual_see} − {result.intensity_per_tonne.sefa_actual_col_a_2026}) × {form.export_tonnes}t ={" "}
-                <strong>{result.financial_impact.actual_certificates} certificates</strong>
-                {"\n"}Est. Buyer Tax      = {result.financial_impact.actual_certificates} × €{result.certificate_price_eur} ={" "}
-                <strong>€{result.financial_impact.actual_liability_eur.toLocaleString()}</strong>
-                {"\n\n"}
-                <strong style={{ color: "#f43f5e" }}>Step 3C — Default-Value Liability & Net Penalty Saved:</strong>
-                {"\n"}Default Certificates = max(0, {result.intensity_per_tonne.eu_default_with_10pct_markup} − {result.intensity_per_tonne.sefa_default_col_b_2026}) × {form.export_tonnes}t ={" "}
-                <strong>{result.financial_impact.default_certificates} certificates</strong>
-                {"\n"}Default Buyer Tax    = {result.financial_impact.default_certificates} × €{result.certificate_price_eur} ={" "}
-                <strong>€{result.financial_impact.default_liability_eur.toLocaleString()}</strong>
-                {"\n"}Net Penalty Saved    = €{result.financial_impact.default_liability_eur.toLocaleString()} − €{result.financial_impact.actual_liability_eur.toLocaleString()} ={" "}
-                <strong>
-                  €{result.financial_impact.net_savings_eur.toLocaleString()} (₹{result.financial_impact.net_savings_inr_lakhs} Lakhs @ ₹107.89/€)
-                </strong>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 5: PROOF VAULT */}
-        {activeTab === "proof_vault" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            <div className="card">
-              <div className="section-title" style={{ fontSize: "1.05rem" }}>
-                <FolderLock size={19} color="#10b981" />
-                <span>Proof Vault — Bills, Renewable Certificates & Verified Audit Trail</span>
-                <span className="pill pill-amber" style={{ marginLeft: "auto" }}>
-                  EU Importer Filing Deadline: 30 September 2027
-                </span>
-              </div>
-              <p style={{ color: "#94a3b8", fontSize: "0.88rem", marginTop: 4 }}>
-                Store electricity bills, fuel invoices, renewable energy certificates (I-REC / PPA), and precursor mill statements.
-                AI reads uploaded files, <strong>requires your explicit confirmation</strong> before updating fixed-formula inputs, and records every change in the audit log.
-              </p>
-            </div>
-
-            <div className="card" style={{ borderColor: "rgba(6, 182, 212, 0.45)" }}>
-              <div className="section-title">
-                <Upload size={18} color="#06b6d4" /> Upload Utility / Fuel / Renewable Bill for AI Reading
-              </div>
-
-              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-                <div className="field" style={{ minWidth: 240, marginBottom: 0 }}>
-                  <label>Evidence Document Category</label>
-                  <select
-                    value={vaultCategory}
-                    onChange={(e) => setVaultCategory(e.target.value)}
-                  >
-                    <option value="Electricity Bill">Electricity Bill (Grid MWh)</option>
-                    <option value="Fuel Bill">Fuel Bill (Coal / Gas / Diesel)</option>
-                    <option value="Renewable Energy Certificate">Renewable Energy Certificate (PPA / I-REC)</option>
-                    <option value="Precursor Mill Certificate">Precursor Mill SEE Certificate</option>
-                  </select>
-                </div>
-
-                <label className="btn btn-primary" style={{ cursor: "pointer" }}>
-                  <FileCheck2 size={16} /> Select Bill / Certificate (PDF / Image / CSV)
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,.csv"
-                    onChange={handleVaultFileSelect}
-                    style={{ display: "none" }}
-                  />
-                </label>
-                {vaultFileName && (
-                  <span style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
-                    Selected: <strong>{vaultFileName}</strong>
-                  </span>
-                )}
-              </div>
-
-              {pendingAiRead && (
-                <div
-                  className="slider-box"
-                  style={{
-                    marginTop: 16,
-                    marginBottom: 0,
-                    borderColor: "#f59e0b",
-                    background: "rgba(245, 158, 11, 0.08)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <Eye size={17} color="#f59e0b" />
-                    <strong style={{ color: "#f8fafc" }}>
-                      AI Document Reader Staging — Human Confirmation Required
-                    </strong>
-                    <span className="pill pill-amber">Confidence: {pendingAiRead.confidence}</span>
-                  </div>
-                  <p style={{ fontSize: "0.82rem", color: "#cbd5e1", marginTop: 6 }}>
-                    File: <strong>{pendingAiRead.docName}</strong> ({pendingAiRead.issuer}) · Detected{" "}
-                    <strong>{pendingAiRead.label}</strong> ={" "}
-                    <span className="mono">{pendingAiRead.aiExtractedValue} {pendingAiRead.unit}</span>.
-                    Verify or adjust the value below before syncing to the fixed-formula calculator:
-                  </p>
-
-                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
-                    <input
-                      type="number"
-                      value={pendingAiRead.userConfirmedValue}
-                      onChange={(e) =>
-                        setPendingAiRead((prev) => ({
-                          ...prev,
-                          userConfirmedValue: e.target.value,
-                        }))
-                      }
-                      style={{ maxWidth: 160 }}
-                    />
-                    <span className="mono" style={{ fontSize: "0.85rem", color: "#94a3b8" }}>
-                      {pendingAiRead.unit}
-                    </span>
-                    <button className="btn btn-primary" onClick={confirmAiReading}>
-                      <CheckCircle2 size={15} /> Confirm & Sync Value
-                    </button>
-                    <button className="btn" onClick={() => setPendingAiRead(null)}>
-                      Discard
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="card">
-              <div className="section-title">
-                <FileCheck2 size={18} color="#10b981" /> Stored Bills, Renewable Certificates & Evidence ({vaultItems.length})
-              </div>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {vaultItems.map((item) => {
-                  const isConfirmed = item.status === "Confirmed by User";
-                  const isEditing = editingItemId === item.id;
-                  return (
-                    <div
-                      key={item.id}
-                      className="slider-box"
-                      style={{
-                        marginBottom: 0,
-                        display: "flex",
-                        flexWrap: "wrap",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 12,
-                      }}
-                    >
-                      <div style={{ flex: "1 1 420px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                          <span className="pill pill-green" style={{ fontSize: "0.72rem" }}>
-                            {item.category}
-                          </span>
-                          <strong style={{ fontSize: "0.92rem" }}>{item.docName}</strong>
-                          <span className={isConfirmed ? "pill pill-green" : "pill pill-amber"}>
-                            {item.status}
-                          </span>
-                        </div>
-
-                        <div style={{ fontSize: "0.82rem", color: "#cbd5e1", marginTop: 5 }}>
-                          <strong>Verified Reading:</strong>{" "}
-                          <span className="mono" style={{ color: "#10b981" }}>
-                            {item.extractedMetric}
-                          </span>{" "}
-                          · Issuer: {item.issuer} ({item.period})
-                        </div>
-
-                        <div style={{ fontSize: "0.76rem", color: "#94a3b8", marginTop: 4 }}>
-                          AI OCR Confidence: {item.aiConfidence} · Last updated by{" "}
-                          <strong>{item.lastEditedBy}</strong> at {item.lastEditedAt}
-                        </div>
-
-                        {isEditing && (
-                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-                            <input
-                              type="number"
-                              value={editDraftValue}
-                              onChange={(e) => setEditDraftValue(e.target.value)}
-                              style={{ maxWidth: 130 }}
-                              placeholder="New value"
-                            />
-                            <input
-                              type="text"
-                              value={editReason}
-                              onChange={(e) => setEditReason(e.target.value)}
-                              style={{ minWidth: 220 }}
-                              placeholder="Reason for edit (e.g., meter correction)"
-                            />
-                            <button className="btn btn-primary" onClick={() => saveVaultItemEdit(item)}>
-                              Save & Log Edit
-                            </button>
-                            <button className="btn" onClick={() => setEditingItemId(null)}>
-                              Cancel
-                            </button>
+                        <div style={{ flex: "1 1 380px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <strong style={{ fontSize: 13.5, color: "var(--text-main)" }}>{item.title}</strong>
+                            <span
+                              className={
+                                isReady ? "pill pill-green" : isOverdue ? "pill pill-red" : "pill pill-amber"
+                              }
+                            >
+                              {item.status}
+                            </span>
                           </div>
-                        )}
-                      </div>
+                          <div style={{ fontSize: 12.3, color: "var(--text-muted)", marginTop: 4 }}>
+                            {item.reason}
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              gap: 16,
+                              flexWrap: "wrap",
+                              fontSize: 12,
+                              color: "var(--text-secondary)",
+                              marginTop: 6,
+                            }}
+                          >
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                              <UserCheck size={13} color="#059669" />
+                              <strong>Owner:</strong> {item.owner}
+                            </span>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                              <Clock size={13} color="#B45309" />
+                              <strong>Deadline:</strong> {item.dueDate}
+                            </span>
+                          </div>
+                        </div>
 
-                      <div style={{ display: "flex", gap: 8 }}>
-                        {!isConfirmed && (
-                          <button className="btn btn-primary" onClick={() => confirmExistingItem(item)}>
-                            Confirm AI Read
-                          </button>
-                        )}
-                        <button className="btn" onClick={() => startEditingVaultItem(item)}>
-                          <Edit3 size={14} /> Edit Value
+                        <button
+                          className={isReady ? "btn btn-sm" : "btn btn-primary btn-sm"}
+                          onClick={() => toggleDoc(item.id)}
+                          style={{ minWidth: 130 }}
+                        >
+                          {isReady ? "Mark Missing" : "Mark Received"}
                         </button>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="card">
-              <div className="section-title">
-                <History size={18} color="#f59e0b" /> Verifier Audit Trail — Edit & Confirmation History
-              </div>
-              <p style={{ color: "#94a3b8", fontSize: "0.82rem", marginBottom: 12 }}>
-                Every AI confirmation and manual correction is timestamped for accredited EU / ISO 14065 verifier review.
-              </p>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {editHistory.map((log, index) => (
-                  <div
-                    key={index}
-                    className="report-box mono"
-                    style={{ marginBottom: 0, padding: "10px 14px", fontSize: "0.8rem" }}
-                  >
-                    <strong style={{ color: "#06b6d4" }}>[{log.timestamp}]</strong> {log.docId} ({log.docName}) —{" "}
-                    <strong style={{ color: "#10b981" }}>{log.action}</strong>
-                    {"\n"}Before: {log.oldVal}  →  After: <strong>{log.newVal}</strong> · By: {log.actor}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 6: GREEN FINANCE */}
-        {activeTab === "green_finance" && result && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            <div className="card">
-              <div className="section-title" style={{ fontSize: "1.05rem" }}>
-                <Landmark size={19} color="#10b981" />
-                <span>Green Finance — Consent-Gated Bank Emissions & Transition Report</span>
-                <span
-                  className={bankConsentGranted ? "pill pill-green" : "pill pill-red"}
-                  style={{ marginLeft: "auto" }}
-                >
-                  {bankConsentGranted ? "Consent Active (Unlocked)" : "Locked — Consent Required"}
-                </span>
-              </div>
-              <p style={{ color: "#94a3b8", fontSize: "0.88rem", marginTop: 4 }}>
-                Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
-                Package your fixed-formula emissions, user-confirmed Proof Vault documents, and decarbonization roadmap for a bank or green lender—<strong>shared only when you grant explicit consent</strong>.
-              </p>
-            </div>
-
-            <div className="main-grid">
-              <div className="card">
-                <div className="section-title">
-                  <Lock size={18} color="#f59e0b" /> 1. Lender Details & Borrower Consent Gate
-                </div>
-
-                <div className="field">
-                  <label>Recipient Bank / Green Finance Institution</label>
-                  <input
-                    value={lenderName}
-                    onChange={(e) => setLenderName(e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Decarbonization CapEx / Working Capital Purpose</label>
-                  <input
-                    value={facilityPurpose}
-                    onChange={(e) => setFacilityPurpose(e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label>Requested Green Loan / Facility Size (₹ Lakhs)</label>
-                  <input
-                    type="number"
-                    value={requestedCapexInrLakhs}
-                    onChange={(e) => setRequestedCapexInrLakhs(Number(e.target.value))}
-                  />
-                </div>
-
-                <div className="slider-box" style={{ marginTop: 12 }}>
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "flex-start",
-                      gap: 10,
-                      cursor: "pointer",
-                      fontSize: "0.84rem",
-                      color: "#f8fafc",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={shareIncludeReadinessScore}
-                      onChange={(e) => setShareIncludeReadinessScore(e.target.checked)}
-                      style={{ marginTop: 3 }}
-                    />
-                    <span>
-                      Include Optional Carbon Readiness Score ({totalReadinessScore}/100) in the bank report
-                    </span>
-                  </label>
-                </div>
-
-                <div
-                  className="slider-box"
-                  style={{
-                    borderColor: bankConsentGranted ? "#10b981" : "#f43f5e",
-                    background: bankConsentGranted
-                      ? "rgba(16, 185, 129, 0.08)"
-                      : "rgba(244, 63, 94, 0.08)",
-                    marginBottom: 14,
-                  }}
-                >
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "flex-start",
-                      gap: 10,
-                      cursor: "pointer",
-                      fontSize: "0.85rem",
-                      color: "#f8fafc",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={bankConsentGranted}
-                      onChange={(e) => setBankConsentGranted(e.target.checked)}
-                      style={{ marginTop: 3 }}
-                    />
-                    <span>
-                      <strong>Explicit Borrower Consent:</strong> I authorize CarbonSetu to generate and share{" "}
-                      <strong>{form.factory_name}</strong>&apos;s fixed-formula emissions summary,{" "}
-                      {confirmedProofs.length} confirmed Proof Vault records, and decarbonization plan with{" "}
-                      <strong>{lenderName}</strong>. I can revoke this consent at any time.
-                    </span>
-                  </label>
-                </div>
-
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <button
-                    className="btn btn-primary"
-                    disabled={!bankConsentGranted}
-                    onClick={downloadAndLogBankReport}
-                    style={{
-                      opacity: bankConsentGranted ? 1 : 0.45,
-                      cursor: bankConsentGranted ? "pointer" : "not-allowed",
-                    }}
-                  >
-                    <Share2 size={16} /> Export & Log Consented Bank Report
-                  </button>
-                  {bankConsentGranted && (
-                    <button className="btn" onClick={() => setBankConsentGranted(false)}>
-                      Revoke Consent
-                    </button>
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    marginTop: 16,
-                    fontSize: "0.8rem",
-                    color: "#cbd5e1",
-                    background: "rgba(15, 23, 42, 0.7)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 10,
-                    padding: 12,
-                    lineHeight: 1.55,
-                  }}
-                >
-                  <div>
-                    • <strong>Lender Discretion:</strong> A better score may help get lower interest; the lender decides.
-                  </div>
-                  <div style={{ marginTop: 4 }}>
-                    • <strong>SEBI Regulatory Note:</strong> Get legal advice on whether your score counts as an ESG rating that needs SEBI registration.
-                  </div>
-                  <div style={{ marginTop: 4 }}>
-                    • <strong>Statutory CBAM Timeline:</strong> EU importer&apos;s 2026 annual CBAM declaration deadline is <strong>30 September 2027</strong>.
-                  </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-                <div className="card">
+              {showReadinessScore && (
+                <div className="card" style={{ borderColor: "#A7F3D0" }}>
                   <div className="section-title">
-                    2. Bank Package Summary (Emissions · Proofs · Reduction Plan)
+                    <Award size={17} color="#059669" /> Optional Carbon Readiness Score (Fixed Formula:{" "}
+                    <span className="mono">{totalReadinessScore} / 100</span>)
                   </div>
 
                   <div
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                      gap: 10,
+                      gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                      gap: 12,
                       marginBottom: 14,
                     }}
                   >
                     <div className="slider-box" style={{ marginBottom: 0 }}>
-                      <div style={{ fontSize: "0.75rem", color: "#94a3b8" }}>FIXED-FORMULA SEE</div>
-                      <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "#10b981" }}>
-                        {result.intensity_per_tonne.actual_see} tCO₂e/t
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>1. DATA QUALITY</div>
+                      <div className="mono" style={{ fontSize: 19, fontWeight: 700, color: "#059669", marginTop: 3 }}>
+                        {dataQualityPts} / 30 pts
                       </div>
-                      <div style={{ fontSize: "0.75rem", color: "#cbd5e1" }}>
-                        Saves ₹{result.financial_impact.net_savings_inr_lakhs} L vs default
-                      </div>
-                    </div>
-
-                    <div className="slider-box" style={{ marginBottom: 0 }}>
-                      <div style={{ fontSize: "0.75rem", color: "#94a3b8" }}>CONFIRMED PROOFS</div>
-                      <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "#06b6d4" }}>
-                        {confirmedProofs.length} / {vaultItems.length} Docs
-                      </div>
-                      <div style={{ fontSize: "0.75rem", color: "#cbd5e1" }}>
-                        User-verified bills & RECs
+                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
+                        10 pts each: Utility bills, production logs & precursor certificates.
                       </div>
                     </div>
 
                     <div className="slider-box" style={{ marginBottom: 0 }}>
-                      <div style={{ fontSize: "0.75rem", color: "#94a3b8" }}>REDUCTION PLAN</div>
-                      <div className="mono" style={{ fontSize: "1.15rem", fontWeight: 700, color: "#f59e0b" }}>
-                        {form.solar_share_pct}% Solar · {form.scrap_increase_pct}% Scrap
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>2. EMISSION INTENSITY</div>
+                      <div className="mono" style={{ fontSize: 19, fontWeight: 700, color: "#059669", marginTop: 3 }}>
+                        {intensityPts} / 30 pts
                       </div>
-                      <div style={{ fontSize: "0.75rem", color: "#cbd5e1" }}>
-                        {form.coal_to_gas_pct}% Coal→Gas shift
+                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
+                        Fixed ratio: Actual SEE ({actualSeeVal}) vs. EU Default ({defaultSeeVal}).
+                      </div>
+                    </div>
+
+                    <div className="slider-box" style={{ marginBottom: 0 }}>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>3. DECARBONIZATION</div>
+                      <div className="mono" style={{ fontSize: 19, fontWeight: 700, color: "#4F46E5", marginTop: 3 }}>
+                        {progressPts} / 20 pts
+                      </div>
+                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
+                        Scrap ({form.scrap_increase_pct}%), Coal→Gas ({form.coal_to_gas_pct}%), Solar ({form.solar_share_pct}%).
+                      </div>
+                    </div>
+
+                    <div className="slider-box" style={{ marginBottom: 0 }}>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>4. COMPLIANCE & AUDIT</div>
+                      <div className="mono" style={{ fontSize: 19, fontWeight: 700, color: "#B45309", marginTop: 3 }}>
+                        {compliancePts} / 20 pts
+                      </div>
+                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
+                        Methodology plan (7), verifier sign-off (8), buyer 50t confirmation (5).
                       </div>
                     </div>
                   </div>
 
-                  <div className="section-title" style={{ fontSize: "0.88rem", marginTop: 6 }}>
-                    {bankConsentGranted ? (
-                      <>
-                        <Unlock size={16} color="#10b981" /> Unlocked Bank Report Preview
-                      </>
-                    ) : (
-                      <>
-                        <Lock size={16} color="#f43f5e" /> Locked Bank Report Preview (Grant Consent to Unlock)
-                      </>
-                    )}
+                  <div className="report-box mono" style={{ marginBottom: 12 }}>
+                    <strong style={{ color: "#047857" }}>Fixed-Formula Score Reasons & Ways to Improve:</strong>
+                    {scoreImprovements.length > 0
+                      ? scoreImprovements.map((tip, idx) => `\n${idx + 1}. ${tip}`).join("")
+                      : "\nAll fixed-formula readiness criteria are satisfied (100/100)."}
                   </div>
 
-                  {bankConsentGranted ? (
-                    <div className="report-box mono" style={{ marginBottom: 0 }}>
-                      {bankReportText}
+                  <div className="note-box">
+                    <div>
+                      • <strong>Green Lending Note:</strong> A better score may help get lower interest; the lender decides.
                     </div>
-                  ) : (
-                    <div
-                      className="slider-box"
-                      style={{
-                        marginBottom: 0,
-                        textAlign: "center",
-                        padding: "28px 16px",
-                        color: "#94a3b8",
-                      }}
-                    >
-                      <Lock size={24} color="#f43f5e" style={{ marginBottom: 8 }} />
-                      <div style={{ fontSize: "0.9rem", color: "#f8fafc", fontWeight: 600 }}>
-                        Bank Report Sharing Is Disabled Until You Grant Consent
-                      </div>
-                      <div style={{ fontSize: "0.82rem", marginTop: 4 }}>
-                        Tick the <strong>Explicit Borrower Consent</strong> box on the left to preview, export, or share your emissions, Proof Vault records, and reduction plan with <strong>{lenderName}</strong>.
-                      </div>
+                    <div style={{ marginTop: 4 }}>
+                      • <strong>Regulatory Note (India):</strong> Get legal advice on whether your score counts as an ESG rating that needs SEBI registration.
                     </div>
-                  )}
+                  </div>
                 </div>
-
-                {bankShareLog.length > 0 && (
-                  <div className="card">
-                    <div className="section-title">
-                      <History size={18} color="#10b981" /> Consented Bank Sharing Audit Log
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      {bankShareLog.map((entry, idx) => (
-                        <div
-                          key={idx}
-                          className="report-box mono"
-                          style={{ marginBottom: 0, padding: "10px 14px", fontSize: "0.8rem" }}
-                        >
-                          <strong style={{ color: "#10b981" }}>[{entry.timestamp}]</strong> Shared with{" "}
-                          <strong>{entry.lender}</strong> · Proofs attached: {entry.proofCount} · Readiness Score Included:{" "}
-                          {entry.includedScore}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* TAB 7: CBAM JOURNEY */}
-        {activeTab === "cbam_journey" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            <div className="card" style={{ borderColor: "rgba(16, 185, 129, 0.45)" }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 10,
-                }}
-              >
-                <div className="section-title" style={{ marginBottom: 0, fontSize: "1.08rem" }}>
-                  <Milestone size={20} color="#10b981" />
-                  <span>EU CBAM Exporter Journey — {form.factory_name}</span>
+          {/* TAB 3: CALCULATIONS */}
+          {activeTab === "calculations" && result && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div className="card">
+                <div className="section-title" style={{ marginBottom: 6 }}>
+                  <Calculator size={17} color="#059669" />
+                  <span>Step-by-Step Formula Audit Trail — {result.factory_name}</span>
+                  <span className="pill pill-amber" style={{ marginLeft: "auto" }}>
+                    Reg. (EU) 2023/956 & Impl. Reg. 2025/2620
+                  </span>
                 </div>
-                <span className="pill pill-green" style={{ fontSize: "0.85rem", padding: "6px 12px" }}>
-                  {completedJourneyCount} of {journeySteps.length} Stages Complete ({journeyProgressPct}%)
-                </span>
+                <p style={{ color: "var(--text-muted)", fontSize: 13, margin: 0 }}>
+                  Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
+                  Every figure on the <strong>Home</strong> tab and <strong>EU Buyer Report</strong> is deterministically derived below.
+                </p>
               </div>
 
-              <p style={{ color: "#94a3b8", fontSize: "0.86rem", marginTop: 8 }}>
-                Follow the 5-stage compliance workflow from understanding carbon accounting (measuring greenhouse gas emissions of an organisation or product) through reporting before the{" "}
-                <strong style={{ color: "#f8fafc" }}>30 September 2027</strong> deadline for your EU importer&apos;s 2026 declaration.
-              </p>
+              <div className="main-grid">
+                <div className="card">
+                  <div className="section-title">1. Direct Fuel, Precursor & Electricity Emissions (tCO₂e)</div>
 
-              <div style={{ marginTop: 14 }}>
-                <div className="bar-meta" style={{ marginBottom: 6 }}>
-                  <span style={{ fontSize: "0.82rem", color: "#cbd5e1" }}>
-                    Overall CBAM Compliance & Decarbonization Progress
-                  </span>
-                  <strong className="mono" style={{ color: "#10b981" }}>
-                    {journeyProgressPct}%
+                  <div className="report-box mono" style={{ marginBottom: 12 }}>
+                    <strong style={{ color: "#047857" }}>Step 1A — Direct Combustion CO₂ (IPCC Factors):</strong>
+                    {"\n"}Formula: (Eff_Coal × 2.42) + (Eff_Gas × 1.95) + (Diesel × 2.68)
+                    {"\n"}Values : ({effCoal.toFixed(1)}t × 2.42) + ({effGas.toFixed(1)}k m³ × 1.95) + ({form.diesel_kl} kL × 2.68)
+                    {"\n"}Result : <strong>{directFuelCo2.toFixed(2)} tCO₂e</strong>
+                  </div>
+
+                  <div className="report-box mono" style={{ marginBottom: 12 }}>
+                    <strong style={{ color: "#047857" }}>Step 1B — Embedded Precursor CO₂:</strong>
+                    {"\n"}Formula: Precursor_Tonnes × Precursor_EF × (1 − 0.78 × Scrap_Increase%)
+                    {"\n"}Values : {form.precursor_tonnes}t × {pCfg.precursor_ef} tCO₂e/t × {scrapFactor.toFixed(3)}
+                    {"\n"}Result : <strong>{precursorCo2.toFixed(2)} tCO₂e</strong>
+                  </div>
+
+                  <div className="report-box mono" style={{ marginBottom: 0 }}>
+                    <strong style={{ color: "#4338CA" }}>Step 1C — Indirect Grid Electricity CO₂ (CEA 0.716 tCO₂e/MWh):</strong>
+                    {"\n"}Formula: Grid_MWh × (1 − Solar%) × 0.716
+                    {"\n"}Values : {form.electricity_mwh} MWh × {(1 - form.solar_share_pct / 100).toFixed(2)} × 0.716 ={" "}
+                    <strong>{indirectCo2.toFixed(2)} tCO₂e</strong>
+                    {"\n"}2026 CBAM Rule:{" "}
+                    {result.indirect_emissions_counted
+                      ? "INCLUDED in CBAM SEE (Cement sector)"
+                      : "EXCLUDED from 2026 CBAM SEE (Iron/Steel & Aluminium)"}
+                  </div>
+                </div>
+
+                <div className="card">
+                  <div className="section-title">2. Specific Embedded Emissions (SEE) & 2026 SEFA Benchmark</div>
+
+                  <div className="report-box mono" style={{ marginBottom: 12 }}>
+                    <strong style={{ color: "#047857" }}>Step 2A — Unverified Actual SEE (per tonne output):</strong>
+                    {"\n"}Formula: (Direct_Fuel_CO₂ + Precursor_CO₂{result.indirect_emissions_counted ? " + Indirect_CO₂" : ""}) ÷ Total_Output
+                    {"\n"}Values : ({directFuelCo2.toFixed(2)} + {precursorCo2.toFixed(2)}
+                    {result.indirect_emissions_counted ? ` + ${indirectCo2.toFixed(2)}` : ""}) ÷ {form.total_production_tonnes}t
+                    {"\n"}Result : <strong>{result.intensity_per_tonne.actual_see} tCO₂e/t</strong>
+                  </div>
+
+                  <div className="report-box mono" style={{ marginBottom: 12 }}>
+                    <strong style={{ color: "#4338CA" }}>Step 2B — 2026 Actual SEFA Free Allocation Deduction (Col. A):</strong>
+                    {"\n"}Formula: 0.975 × (Process_BM* + Precursor_Ratio × Precursor_BM*)
+                    {form.precursor_tonnes > 0
+                      ? `\nValues : 0.975 × (${pCfg.process_bm_col_a} + ${precursorRatio.toFixed(3)} × ${pCfg.precursor_bm_col_a})`
+                      : `\nValues : 0.975 × ${pCfg.eu_benchmark_col_b} (Integrated zero-precursor fallback)`}
+                    {"\n"}Result : <strong>{result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t</strong>
+                  </div>
+
+                  <div className="report-box mono" style={{ marginBottom: 0 }}>
+                    <strong style={{ color: "#B91C1C" }}>Step 2C — Marked-Up India Default Value (+10% 2026 Penalty):</strong>
+                    {"\n"}Formula: India_Default_Base × 1.10
+                    {"\n"}Values : {pCfg.india_default_base} tCO₂e/t × 1.10 ={" "}
+                    <strong>{result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t</strong>
+                    {"\n"}Col. B Default SEFA: 0.975 × {pCfg.eu_benchmark_col_b} ={" "}
+                    <strong>{result.intensity_per_tonne.sefa_default_col_b_2026} tCO₂e/t</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="card">
+                <div className="section-title">3. CBAM Certificates, EU Buyer Tax (€) & Penalty Savings (₹ Lakhs)</div>
+                <div className="report-box mono" style={{ marginBottom: 0 }}>
+                  <strong style={{ color: "#B45309" }}>Step 3A — 50-Tonne Cumulative EU Importer Check:</strong>
+                  {"\n"}max(Buyer_Annual_Imports, This_Shipment) = max({form.eu_buyer_annual_cbam_tonnes}t, {form.export_tonnes}t) ={" "}
+                  <strong>{result.eu_buyer_annual_cbam_tonnes}t</strong> →{" "}
+                  {result.is_exempt_under_50t ? "≤ 50t (MAY BE EXEMPT)" : "> 50t (MANDATORY SURRENDER due 30 September 2027)"}
+                  {"\n\n"}
+                  <strong style={{ color: "#047857" }}>Step 3B — Actual Data Liability ({result.quarter} @ €{result.certificate_price_eur}/tCO₂e):</strong>
+                  {"\n"}Actual Certificates = max(0, {result.intensity_per_tonne.actual_see} − {result.intensity_per_tonne.sefa_actual_col_a_2026}) × {form.export_tonnes}t ={" "}
+                  <strong>{result.financial_impact.actual_certificates} certificates</strong>
+                  {"\n"}Est. Buyer Tax      = {result.financial_impact.actual_certificates} × €{result.certificate_price_eur} ={" "}
+                  <strong>€{result.financial_impact.actual_liability_eur.toLocaleString()}</strong>
+                  {"\n\n"}
+                  <strong style={{ color: "#B91C1C" }}>Step 3C — Default-Value Liability & Net Penalty Saved:</strong>
+                  {"\n"}Default Certificates = max(0, {result.intensity_per_tonne.eu_default_with_10pct_markup} − {result.intensity_per_tonne.sefa_default_col_b_2026}) × {form.export_tonnes}t ={" "}
+                  <strong>{result.financial_impact.default_certificates} certificates</strong>
+                  {"\n"}Default Buyer Tax    = {result.financial_impact.default_certificates} × €{result.certificate_price_eur} ={" "}
+                  <strong>€{result.financial_impact.default_liability_eur.toLocaleString()}</strong>
+                  {"\n"}Net Penalty Saved    = €{result.financial_impact.default_liability_eur.toLocaleString()} − €{result.financial_impact.actual_liability_eur.toLocaleString()} ={" "}
+                  <strong>
+                    €{result.financial_impact.net_savings_eur.toLocaleString()} (₹{result.financial_impact.net_savings_inr_lakhs} Lakhs @ ₹107.89/€)
                   </strong>
                 </div>
-                <div className="bar-track" style={{ height: 12 }}>
-                  <div
-                    className="bar-fill"
-                    style={{
-                      width: `${journeyProgressPct}%`,
-                      background: "linear-gradient(90deg, #06b6d4 0%, #10b981 100%)",
-                      transition: "width 0.3s ease",
-                    }}
-                  />
-                </div>
               </div>
             </div>
+          )}
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                gap: 12,
-              }}
-            >
-              {journeySteps.map((step) => {
-                const isSelected = selectedJourneyStage === step.id;
-                return (
-                  <div
-                    key={step.id}
-                    onClick={() => setSelectedJourneyStage(step.id)}
-                    className="card"
-                    style={{
-                      cursor: "pointer",
-                      borderColor: isSelected
-                        ? "#10b981"
-                        : step.completed
-                        ? "rgba(16, 185, 129, 0.4)"
-                        : "var(--border)",
-                      background: isSelected ? "rgba(16, 185, 129, 0.08)" : undefined,
-                      padding: 16,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        marginBottom: 8,
-                      }}
-                    >
-                      <span
-                        className="mono"
-                        style={{
-                          fontSize: "0.75rem",
-                          fontWeight: 700,
-                          color: step.completed ? "#10b981" : "#94a3b8",
-                        }}
-                      >
-                        STAGE {step.stepNum} / 5
-                      </span>
-                      <span className={step.completed ? "pill pill-green" : "pill pill-amber"}>
-                        {step.completed ? "Done" : "Pending"}
-                      </span>
-                    </div>
-
-                    <div style={{ fontSize: "1.05rem", fontWeight: 700, color: "#f8fafc" }}>
-                      {step.title}
-                    </div>
-                    <div style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 3 }}>
-                      {step.subtitle}
-                    </div>
-
-                    <div
-                      style={{
-                        marginTop: 12,
-                        fontSize: "0.78rem",
-                        color: "#06b6d4",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 4,
-                      }}
-                    >
-                      <span>View stage details</span>
-                      <ArrowRight size={13} />
-                    </div>
+          {/* TAB 4: AI ADVICE */}
+          {activeTab === "ai_advice" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div className="card" style={{ borderColor: "#C7D2FE", background: "#FFFFFF" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                  <div className="section-title" style={{ marginBottom: 0 }}>
+                    <Bot size={18} color="#4F46E5" />
+                    <span>AI Compliance Advisor — {form.factory_name}</span>
+                    <span className="pill pill-indigo">EU Reg 2023/956 Aware</span>
                   </div>
-                );
-              })}
-            </div>
-
-            <div className="card" style={{ borderColor: "rgba(6, 182, 212, 0.45)" }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 10,
-                }}
-              >
-                <div className="section-title" style={{ marginBottom: 0 }}>
-                  <BookOpen size={18} color="#06b6d4" />
-                  <span>
-                    Stage {currentStageObj.stepNum}: {currentStageObj.title} — {currentStageObj.subtitle}
-                  </span>
-                </div>
-                <span className={currentStageObj.completed ? "pill pill-green" : "pill pill-amber"}>
-                  {currentStageObj.statusLabel}
-                </span>
-              </div>
-
-              <p style={{ color: "#cbd5e1", fontSize: "0.9rem", marginTop: 10, lineHeight: 1.55 }}>
-                {currentStageObj.summary}
-              </p>
-
-              <div className="report-box mono" style={{ marginTop: 12, marginBottom: 14 }}>
-                <strong style={{ color: "#10b981" }}>Live Plant Status for Stage {currentStageObj.stepNum}:</strong>
-                {"\n"}
-                {currentStageObj.liveSnapshot}
-              </div>
-
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <button
-                  className="btn btn-primary"
-                  onClick={() => setActiveTab(currentStageObj.targetTab)}
-                >
-                  {currentStageObj.targetTabLabel} <ArrowRight size={15} />
-                </button>
-                {currentStageObj.toggleComplete && (
-                  <button className="btn" onClick={currentStageObj.toggleComplete}>
-                    {currentStageObj.completed ? "Mark Stage Incomplete" : "Mark Stage Complete"}
+                  <button className="btn btn-indigo btn-sm" onClick={() => setCopilotOpen(true)}>
+                    <Sparkles size={14} /> Open Interactive Copilot Drawer
                   </button>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 8: RULES (OFFICIAL SOURCE, LAST-CHECKED DATE, HUMAN APPROVAL OF CHANGE, ALL UPDATED RULES) */}
-        {activeTab === "rules" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-            <div className="card" style={{ borderColor: "rgba(6, 182, 212, 0.45)" }}>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 10,
-                }}
-              >
-                <div className="section-title" style={{ marginBottom: 0, fontSize: "1.08rem" }}>
-                  <Scale size={20} color="#06b6d4" />
-                  <span>EU CBAM 2026 Regulatory Rulebook & Governance</span>
                 </div>
-                <span className="pill pill-green">Last Checked: 12 December 2026</span>
-              </div>
-              <p style={{ color: "#94a3b8", fontSize: "0.88rem", marginTop: 8, lineHeight: 1.5 }}>
-                All calculation formulas and compliance checks in CarbonSetu use fixed deterministic rules derived from official European Union legislation. No rule change takes effect until reviewed and approved by a human compliance officer.
-              </p>
-            </div>
-
-            {/* ALL UPDATED 2026 CBAM RULES */}
-            <div className="card">
-              <div className="section-title">
-                <CheckCircle2 size={18} color="#10b981" /> Active & Updated 2026 EU CBAM Rules ({rulesList.length})
+                <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 8, marginBottom: 0 }}>
+                  Recommendations below are grounded strictly in your live FastAPI calculation engine and Proof Vault checklist. All emissions calculations remain fixed-formula deterministic — AI is used only for guidance, anomaly flags, and outreach drafting.
+                </p>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {rulesList.map((r) => (
-                  <div key={r.id} className="slider-box" style={{ marginBottom: 0 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: 8,
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <span className="mono" style={{ fontSize: "0.78rem", color: "#06b6d4", fontWeight: 700 }}>
-                          {r.id}
-                        </span>
-                        <strong style={{ fontSize: "0.94rem", color: "#f8fafc" }}>{r.topic}</strong>
-                      </div>
-                      <span className="pill pill-green">{r.approvalStatus}</span>
-                    </div>
-
-                    <p style={{ fontSize: "0.85rem", color: "#cbd5e1", marginTop: 6, lineHeight: 1.55 }}>
-                      {r.currentRule}
-                    </p>
-
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: 16,
-                        flexWrap: "wrap",
-                        fontSize: "0.77rem",
-                        color: "#94a3b8",
-                        marginTop: 8,
-                        paddingTop: 8,
-                        borderTop: "1px solid rgba(148, 163, 184, 0.15)",
-                      }}
-                    >
-                      <span>
-                        <strong>Official Source:</strong>{" "}
-                        <a
-                          href={r.sourceUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          style={{ color: "#06b6d4", textDecoration: "underline", display: "inline-flex", alignItems: "center", gap: 3 }}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
+                {advisoryCards.map((card) => (
+                  <div key={card.id} className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
+                    <div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                        <strong style={{ fontSize: 14, color: "var(--text-main)" }}>{card.title}</strong>
+                        <span
+                          className={
+                            card.tone === "green"
+                              ? "pill pill-green"
+                              : card.tone === "red"
+                              ? "pill pill-red"
+                              : card.tone === "indigo"
+                              ? "pill pill-indigo"
+                              : "pill pill-amber"
+                          }
                         >
-                          {r.officialSource} <ExternalLink size={12} />
-                        </a>
-                      </span>
-                      <span>
-                        <strong>Last Checked:</strong> {r.lastChecked}
-                      </span>
-                      <span>
-                        <strong>Governance:</strong> {r.approvedBy}
-                      </span>
+                          {card.priority}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: 13, color: "var(--text-secondary)", margin: 0, lineHeight: 1.55 }}>
+                        {card.detail}
+                      </p>
+                    </div>
+                    <div>
+                      <button
+                        className="btn btn-indigo-soft btn-sm"
+                        onClick={() => sendCopilotMessage(card.prompt)}
+                      >
+                        <Sparkles size={13} /> {card.actionLabel}
+                      </button>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
 
-            {/* HUMAN APPROVAL OF REGULATORY RULE CHANGE */}
-            <div className="main-grid">
-              <div className="card" style={{ borderColor: "rgba(245, 158, 11, 0.45)" }}>
+              <div className="card">
                 <div className="section-title">
-                  <RefreshCw size={18} color="#f59e0b" /> Human Approval Gate for Rule Updates
+                  <Sparkles size={17} color="#4F46E5" /> One-Click Compliance Prompts
                 </div>
-                <p style={{ color: "#94a3b8", fontSize: "0.83rem", marginBottom: 12 }}>
-                  When the European Commission publishes a quarterly certificate price or benchmark revision, a human compliance officer must verify the official source and sign off before updating the rulebook.
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {[
+                    "Draft supplier data chase email for precursor SEE",
+                    "Check 50t threshold & scope for this shipment",
+                    "Explain my CBAM tax savings and Col. A SEFA",
+                    "Check 30 Sept 2027 audit readiness",
+                  ].map((p) => (
+                    <button key={p} className="btn btn-sm" onClick={() => sendCopilotMessage(p)}>
+                      <Sparkles size={13} color="#4F46E5" /> {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: PROOF VAULT */}
+          {activeTab === "proof_vault" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div className="card">
+                <div className="section-title" style={{ marginBottom: 6 }}>
+                  <FolderLock size={17} color="#059669" />
+                  <span>Proof Vault — Bills, Renewable Certificates & Verified Audit Trail</span>
+                  <span className="pill pill-amber" style={{ marginLeft: "auto" }}>
+                    Filing Deadline: 30 Sept 2027
+                  </span>
+                </div>
+                <p style={{ color: "var(--text-muted)", fontSize: 13, margin: 0 }}>
+                  Store electricity bills, fuel invoices, renewable energy certificates (I-REC / PPA), and precursor mill statements.
+                  AI reads uploaded files, <strong>requires your explicit confirmation</strong> before updating fixed-formula inputs, and records every change in the audit log.
                 </p>
-
-                <div className="field">
-                  <label>Rule ID to Update</label>
-                  <select
-                    value={pendingRuleChange.targetRuleId}
-                    onChange={(e) =>
-                      setPendingRuleChange((prev) => ({ ...prev, targetRuleId: e.target.value }))
-                    }
-                  >
-                    {rulesList.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.id} — {r.topic}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label>Proposed Regulatory Update Text</label>
-                  <input
-                    value={pendingRuleChange.proposedText}
-                    onChange={(e) =>
-                      setPendingRuleChange((prev) => ({ ...prev, proposedText: e.target.value }))
-                    }
-                  />
-                </div>
-
-                <div className="two-col">
-                  <div className="field">
-                    <label>Official Source Citation</label>
-                    <input
-                      value={pendingRuleChange.officialSource}
-                      onChange={(e) =>
-                        setPendingRuleChange((prev) => ({ ...prev, officialSource: e.target.value }))
-                      }
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Last-Checked Date</label>
-                    <input
-                      type="date"
-                      value={pendingRuleChange.checkedDate}
-                      onChange={(e) =>
-                        setPendingRuleChange((prev) => ({ ...prev, checkedDate: e.target.value }))
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="field">
-                  <label>Human Approver Name & Role (Required to Approve)</label>
-                  <input
-                    placeholder="e.g., Sneha Bhosale — Export Compliance Lead"
-                    value={pendingRuleChange.approverName}
-                    onChange={(e) =>
-                      setPendingRuleChange((prev) => ({ ...prev, approverName: e.target.value }))
-                    }
-                  />
-                </div>
-
-                <button
-                  className="btn btn-primary"
-                  disabled={!pendingRuleChange.approverName.trim()}
-                  onClick={handleApproveRuleChange}
-                  style={{
-                    opacity: pendingRuleChange.approverName.trim() ? 1 : 0.45,
-                    cursor: pendingRuleChange.approverName.trim() ? "pointer" : "not-allowed",
-                  }}
-                >
-                  <UserCheck size={16} /> Approve & Publish Rule Update
-                </button>
               </div>
 
               <div className="card">
                 <div className="section-title">
-                  <History size={18} color="#10b981" /> Human Rule-Approval Log & Platform Guardrails
+                  <Upload size={17} color="#059669" /> Upload Utility / Fuel / Renewable Bill for AI Reading
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}>
-                  {ruleApprovalLog.map((entry, idx) => (
-                    <div
-                      key={idx}
-                      className="report-box mono"
-                      style={{ marginBottom: 0, padding: "10px 14px", fontSize: "0.8rem" }}
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+                  <div className="field" style={{ minWidth: 250, marginBottom: 0 }}>
+                    <label>Evidence Document Category</label>
+                    <select
+                      value={vaultCategory}
+                      onChange={(e) => setVaultCategory(e.target.value)}
                     >
-                      <strong style={{ color: "#10b981" }}>[{entry.timestamp}]</strong> {entry.ruleId} — Approved by{" "}
-                      <strong>{entry.approvedBy}</strong>
-                      {"\n"}
-                      {entry.summary}
+                      <option value="Electricity Bill">Electricity Bill (Grid MWh)</option>
+                      <option value="Fuel Bill">Fuel Bill (Coal / Gas / Diesel)</option>
+                      <option value="Renewable Energy Certificate">Renewable Energy Certificate (PPA / I-REC)</option>
+                      <option value="Precursor Mill Certificate">Precursor Mill SEE Certificate</option>
+                    </select>
+                  </div>
+
+                  <label className="btn btn-primary" style={{ cursor: "pointer" }}>
+                    <FileCheck2 size={15} /> Select Bill / Certificate (PDF / Image / CSV)
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,.csv"
+                      onChange={handleVaultFileSelect}
+                      style={{ display: "none" }}
+                    />
+                  </label>
+                  {vaultFileName && (
+                    <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                      Selected: <strong>{vaultFileName}</strong>
+                    </span>
+                  )}
+                </div>
+
+                {pendingAiRead && (
+                  <div
+                    className="slider-box"
+                    style={{
+                      marginTop: 14,
+                      marginBottom: 0,
+                      borderColor: "#FDE68A",
+                      background: "#FFFBEB",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <Eye size={16} color="#B45309" />
+                      <strong style={{ color: "var(--text-main)" }}>
+                        AI Document Reader Staging — Human Confirmation Required
+                      </strong>
+                      <span className="pill pill-indigo">OCR Confidence: {pendingAiRead.confidence}</span>
+                    </div>
+                    <p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 6 }}>
+                      File: <strong>{pendingAiRead.docName}</strong> ({pendingAiRead.issuer}) · Detected{" "}
+                      <strong>{pendingAiRead.label}</strong> ={" "}
+                      <span className="mono">{pendingAiRead.aiExtractedValue} {pendingAiRead.unit}</span>.
+                      Verify or adjust below before syncing to the fixed-formula calculator:
+                    </p>
+
+                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={pendingAiRead.userConfirmedValue}
+                        onChange={(e) =>
+                          setPendingAiRead((prev) => ({
+                            ...prev,
+                            userConfirmedValue: e.target.value,
+                          }))
+                        }
+                        style={{ maxWidth: 150, padding: "7px 10px", border: "1px solid var(--border)", borderRadius: 8 }}
+                      />
+                      <span className="mono" style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                        {pendingAiRead.unit}
+                      </span>
+                      <button className="btn btn-primary btn-sm" onClick={confirmAiReading}>
+                        <CheckCircle2 size={14} /> Confirm & Sync Value
+                      </button>
+                      <button className="btn btn-sm" onClick={() => setPendingAiRead(null)}>
+                        Discard
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="card">
+                <div className="table-toolbar">
+                  <div className="section-title" style={{ marginBottom: 0 }}>
+                    <FileCheck2 size={17} color="#059669" /> Stored Evidence Ledger ({filteredVaultItems.length})
+                  </div>
+                  <div className="filter-tabs">
+                    {[
+                      { id: "all", label: "All Documents" },
+                      { id: "confirmed", label: "Verified Actuals" },
+                      { id: "pending", label: "Action Required" },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        className={`filter-tab ${vaultFilter === f.id ? "active" : ""}`}
+                        onClick={() => setVaultFilter(f.id)}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>Document & Category</th>
+                        <th>Issuer / Period</th>
+                        <th>Extracted Reading</th>
+                        <th>OCR</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredVaultItems.map((item) => {
+                        const isConfirmed = item.status === "Confirmed by User";
+                        const isEditing = editingItemId === item.id;
+                        return (
+                          <tr key={item.id}>
+                            <td className="mono" style={{ fontWeight: 600 }}>{item.id}</td>
+                            <td>
+                              <div style={{ fontWeight: 600, color: "var(--text-main)" }}>{item.docName}</div>
+                              <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{item.category}</div>
+                            </td>
+                            <td>
+                              <div>{item.issuer}</div>
+                              <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{item.period} · {item.lastEditedAt}</div>
+                            </td>
+                            <td className="mono" style={{ color: "#047857", fontWeight: 600 }}>
+                              {isEditing ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                  <input
+                                    type="number"
+                                    value={editDraftValue}
+                                    onChange={(e) => setEditDraftValue(e.target.value)}
+                                    style={{ width: 110, padding: "5px 8px", border: "1px solid var(--border)", borderRadius: 6 }}
+                                  />
+                                  <input
+                                    type="text"
+                                    value={editReason}
+                                    onChange={(e) => setEditReason(e.target.value)}
+                                    placeholder="Edit reason"
+                                    style={{ width: 160, padding: "5px 8px", border: "1px solid var(--border)", borderRadius: 6 }}
+                                  />
+                                  <div style={{ display: "flex", gap: 6 }}>
+                                    <button className="btn btn-primary btn-sm" onClick={() => saveVaultItemEdit(item)}>
+                                      Save
+                                    </button>
+                                    <button className="btn btn-sm" onClick={() => setEditingItemId(null)}>
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                item.extractedMetric
+                              )}
+                            </td>
+                            <td className="mono">{item.aiConfidence}</td>
+                            <td>
+                              <span className={isConfirmed ? "pill pill-green" : "pill pill-amber"}>
+                                {isConfirmed ? "Verified" : "Pending"}
+                              </span>
+                            </td>
+                            <td>
+                              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                {!isConfirmed && (
+                                  <button className="btn btn-primary btn-sm" onClick={() => confirmExistingItem(item)}>
+                                    Confirm
+                                  </button>
+                                )}
+                                <button className="btn btn-sm" onClick={() => startEditingVaultItem(item)}>
+                                  <Edit3 size={13} /> Edit
+                                </button>
+                                <button
+                                  className="btn btn-indigo-soft btn-sm"
+                                  onClick={() =>
+                                    sendCopilotMessage(
+                                      `Audit Proof Vault item ${item.id} (${item.docName} — ${item.extractedMetric})`
+                                    )
+                                  }
+                                >
+                                  Audit
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="card">
+                <div className="section-title">
+                  <History size={17} color="#B45309" /> Verifier Audit Trail — Edit & Confirmation History
+                </div>
+                <p style={{ color: "var(--text-muted)", fontSize: 12.5, marginTop: -6, marginBottom: 12 }}>
+                  Every AI confirmation and manual correction is timestamped for accredited EU / ISO 14065 verifier review.
+                </p>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {editHistory.map((log, index) => (
+                    <div key={index} className="report-box mono" style={{ marginBottom: 0, padding: "10px 14px" }}>
+                      <strong style={{ color: "#4338CA" }}>[{log.timestamp}]</strong> {log.docId} ({log.docName}) —{" "}
+                      <strong style={{ color: "#047857" }}>{log.action}</strong>
+                      {"\n"}Before: {log.oldVal} → After: <strong>{log.newVal}</strong> · By: {log.actor}
                     </div>
                   ))}
                 </div>
+              </div>
+            </div>
+          )}
 
-                <div
-                  style={{
-                    fontSize: "0.81rem",
-                    color: "#cbd5e1",
-                    background: "rgba(15, 23, 42, 0.7)",
-                    border: "1px solid var(--border)",
-                    borderRadius: 10,
-                    padding: 12,
-                    lineHeight: 1.55,
-                  }}
-                >
-                  <div>
-                    • <strong>Carbon Accounting Definition:</strong> Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
+          {/* TAB 6: GREEN FINANCE */}
+          {activeTab === "green_finance" && result && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div className="card">
+                <div className="section-title" style={{ marginBottom: 6 }}>
+                  <Landmark size={17} color="#059669" />
+                  <span>Green Finance — Consent-Gated Bank Emissions & Transition Report</span>
+                  <span
+                    className={bankConsentGranted ? "pill pill-green" : "pill pill-red"}
+                    style={{ marginLeft: "auto" }}
+                  >
+                    {bankConsentGranted ? "Consent Active (Unlocked)" : "Locked — Consent Required"}
+                  </span>
+                </div>
+                <p style={{ color: "var(--text-muted)", fontSize: 13, margin: 0 }}>
+                  Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
+                  Package your fixed-formula emissions, user-confirmed Proof Vault documents, and decarbonization roadmap for a bank or green lender — <strong>shared only when you grant explicit consent</strong>.
+                </p>
+              </div>
+
+              <div className="main-grid">
+                <div className="card">
+                  <div className="section-title">
+                    <Lock size={17} color="#B45309" /> 1. Lender Details & Borrower Consent Gate
                   </div>
-                  <div style={{ marginTop: 4 }}>
-                    • <strong>Fixed Formulas Only:</strong> All emissions, SEFA benchmarks, and scores are computed with fixed formulas—never generative AI.
+
+                  <div className="field">
+                    <label>Recipient Bank / Green Finance Institution</label>
+                    <input value={lenderName} onChange={(e) => setLenderName(e.target.value)} />
                   </div>
-                  <div style={{ marginTop: 4 }}>
-                    • <strong>Key Statutory Deadline:</strong> <strong>30 September 2027</strong> for the EU importer&apos;s 2026 annual CBAM declaration.
+
+                  <div className="field">
+                    <label>Decarbonization CapEx / Working Capital Purpose</label>
+                    <input value={facilityPurpose} onChange={(e) => setFacilityPurpose(e.target.value)} />
                   </div>
-                  <div style={{ marginTop: 4 }}>
-                    • <strong>Green Lending & SEBI Disclosures:</strong> A better score may help get lower interest; the lender decides. Get legal advice on whether your score counts as an ESG rating that needs SEBI registration.
+
+                  <div className="field">
+                    <label>Requested Green Loan / Facility Size (₹ Lakhs)</label>
+                    <input
+                      className="mono"
+                      type="number"
+                      value={requestedCapexInrLakhs}
+                      onChange={(e) => setRequestedCapexInrLakhs(Number(e.target.value))}
+                    />
+                  </div>
+
+                  <div className="slider-box" style={{ marginTop: 12 }}>
+                    <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", fontSize: 13 }}>
+                      <input
+                        type="checkbox"
+                        checked={shareIncludeReadinessScore}
+                        onChange={(e) => setShareIncludeReadinessScore(e.target.checked)}
+                        style={{ marginTop: 3 }}
+                      />
+                      <span>
+                        Include Optional Carbon Readiness Score (<strong className="mono">{totalReadinessScore}/100</strong>) in the bank report
+                      </span>
+                    </label>
+                  </div>
+
+                  <div
+                    className="slider-box"
+                    style={{
+                      borderColor: bankConsentGranted ? "#A7F3D0" : "#FECACA",
+                      background: bankConsentGranted ? "#ECFDF5" : "#FEF2F2",
+                      marginBottom: 14,
+                    }}
+                  >
+                    <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", fontSize: 12.8 }}>
+                      <input
+                        type="checkbox"
+                        checked={bankConsentGranted}
+                        onChange={(e) => setBankConsentGranted(e.target.checked)}
+                        style={{ marginTop: 3 }}
+                      />
+                      <span>
+                        <strong>Explicit Borrower Consent:</strong> I authorize CarbonSetu to generate and share{" "}
+                        <strong>{form.factory_name}</strong>&apos;s fixed-formula emissions summary,{" "}
+                        {confirmedProofs.length} confirmed Proof Vault records, and decarbonization plan with{" "}
+                        <strong>{lenderName}</strong>. I can revoke this consent at any time.
+                      </span>
+                    </label>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <button
+                      className="btn btn-primary"
+                      disabled={!bankConsentGranted}
+                      onClick={downloadAndLogBankReport}
+                      style={{
+                        opacity: bankConsentGranted ? 1 : 0.45,
+                        cursor: bankConsentGranted ? "pointer" : "not-allowed",
+                      }}
+                    >
+                      <Share2 size={15} /> Export & Log Consented Bank Report
+                    </button>
+                    {bankConsentGranted && (
+                      <button className="btn" onClick={() => setBankConsentGranted(false)}>
+                        Revoke Consent
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="note-box" style={{ marginTop: 14 }}>
+                    <div>
+                      • <strong>Lender Discretion:</strong> A better score may help get lower interest; the lender decides.
+                    </div>
+                    <div style={{ marginTop: 4 }}>
+                      • <strong>SEBI Regulatory Note:</strong> Get legal advice on whether your score counts as an ESG rating that needs SEBI registration.
+                    </div>
+                    <div style={{ marginTop: 4 }}>
+                      • <strong>Statutory CBAM Timeline:</strong> EU importer&apos;s 2026 annual CBAM declaration deadline is <strong>30 September 2027</strong>.
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div className="card">
+                    <div className="section-title">2. Bank Package Summary (Emissions · Proofs · Reduction Plan)</div>
+
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))",
+                        gap: 10,
+                        marginBottom: 14,
+                      }}
+                    >
+                      <div className="slider-box" style={{ marginBottom: 0 }}>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>FIXED-FORMULA SEE</div>
+                        <div className="mono" style={{ fontSize: 17, fontWeight: 700, color: "#059669", marginTop: 3 }}>
+                          {result.intensity_per_tonne.actual_see} tCO₂e/t
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+                          Saves ₹{result.financial_impact.net_savings_inr_lakhs} L vs default
+                        </div>
+                      </div>
+
+                      <div className="slider-box" style={{ marginBottom: 0 }}>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>CONFIRMED PROOFS</div>
+                        <div className="mono" style={{ fontSize: 17, fontWeight: 700, color: "#4F46E5", marginTop: 3 }}>
+                          {confirmedProofs.length} / {vaultItems.length} Docs
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+                          User-verified bills & RECs
+                        </div>
+                      </div>
+
+                      <div className="slider-box" style={{ marginBottom: 0 }}>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>REDUCTION PLAN</div>
+                        <div className="mono" style={{ fontSize: 15, fontWeight: 700, color: "#B45309", marginTop: 3 }}>
+                          {form.solar_share_pct}% Solar · {form.scrap_increase_pct}% Scrap
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
+                          {form.coal_to_gas_pct}% Coal→Gas shift
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="section-title" style={{ fontSize: 13.5, marginTop: 6 }}>
+                      {bankConsentGranted ? (
+                        <>
+                          <Unlock size={15} color="#059669" /> Unlocked Bank Report Preview
+                        </>
+                      ) : (
+                        <>
+                          <Lock size={15} color="#B91C1C" /> Locked Bank Report Preview (Grant Consent to Unlock)
+                        </>
+                      )}
+                    </div>
+
+                    {bankConsentGranted ? (
+                      <div className="report-box mono" style={{ marginBottom: 0 }}>
+                        {bankReportText}
+                      </div>
+                    ) : (
+                      <div className="slider-box" style={{ marginBottom: 0, textAlign: "center", padding: "26px 16px" }}>
+                        <Lock size={22} color="#B91C1C" style={{ marginBottom: 8 }} />
+                        <div style={{ fontSize: 13.5, color: "var(--text-main)", fontWeight: 600 }}>
+                          Bank Report Sharing Is Disabled Until You Grant Consent
+                        </div>
+                        <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 4 }}>
+                          Tick the <strong>Explicit Borrower Consent</strong> box on the left to preview, export, or share your emissions, Proof Vault records, and reduction plan with <strong>{lenderName}</strong>.
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {bankShareLog.length > 0 && (
+                    <div className="card">
+                      <div className="section-title">
+                        <History size={17} color="#059669" /> Consented Bank Sharing Audit Log
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        {bankShareLog.map((entry, idx) => (
+                          <div key={idx} className="report-box mono" style={{ marginBottom: 0, padding: "10px 14px" }}>
+                            <strong style={{ color: "#047857" }}>[{entry.timestamp}]</strong> Shared with{" "}
+                            <strong>{entry.lender}</strong> · Proofs attached: {entry.proofCount} · Readiness Score Included:{" "}
+                            {entry.includedScore}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 7: CBAM JOURNEY */}
+          {activeTab === "cbam_journey" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div className="card">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                  <div className="section-title" style={{ marginBottom: 0 }}>
+                    <Milestone size={18} color="#059669" />
+                    <span>EU CBAM Exporter Journey — {form.factory_name}</span>
+                  </div>
+                  <span className="pill pill-green mono">
+                    {completedJourneyCount} of {journeySteps.length} Stages Complete ({journeyProgressPct}%)
+                  </span>
+                </div>
+
+                <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 8 }}>
+                  Follow the 5-stage compliance workflow from understanding carbon accounting (measuring greenhouse gas emissions of an organisation or product) through reporting before the{" "}
+                  <strong style={{ color: "var(--text-main)" }}>30 September 2027</strong> deadline for your EU importer&apos;s 2026 declaration.
+                </p>
+
+                <div style={{ marginTop: 12 }}>
+                  <div className="bar-meta">
+                    <span>Overall CBAM Compliance & Decarbonization Progress</span>
+                    <strong className="mono" style={{ color: "#059669" }}>
+                      {journeyProgressPct}%
+                    </strong>
+                  </div>
+                  <div className="bar-track" style={{ height: 10 }}>
+                    <div
+                      className="bar-fill"
+                      style={{
+                        width: `${journeyProgressPct}%`,
+                        background: "#059669",
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
+                {journeySteps.map((step) => {
+                  const isSelected = selectedJourneyStage === step.id;
+                  return (
+                    <div
+                      key={step.id}
+                      onClick={() => setSelectedJourneyStage(step.id)}
+                      className="card"
+                      style={{
+                        cursor: "pointer",
+                        borderColor: isSelected ? "#059669" : step.completed ? "#A7F3D0" : "var(--border)",
+                        background: isSelected ? "#ECFDF5" : "#FFFFFF",
+                        padding: 15,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                        <span className="mono" style={{ fontSize: 11.5, fontWeight: 700, color: step.completed ? "#047857" : "#64748B" }}>
+                          STAGE {step.stepNum} / 5
+                        </span>
+                        <span className={step.completed ? "pill pill-green" : "pill pill-amber"}>
+                          {step.completed ? "Done" : "Pending"}
+                        </span>
+                      </div>
+
+                      <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text-main)" }}>{step.title}</div>
+                      <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 3 }}>{step.subtitle}</div>
+
+                      <div style={{ marginTop: 10, fontSize: 12, color: "#059669", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <span>View details</span>
+                        <ArrowRight size={13} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="card">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                  <div className="section-title" style={{ marginBottom: 0 }}>
+                    <BookOpen size={17} color="#059669" />
+                    <span>
+                      Stage {currentStageObj.stepNum}: {currentStageObj.title} — {currentStageObj.subtitle}
+                    </span>
+                  </div>
+                  <span className={currentStageObj.completed ? "pill pill-green" : "pill pill-amber"}>
+                    {currentStageObj.statusLabel}
+                  </span>
+                </div>
+
+                <p style={{ color: "var(--text-secondary)", fontSize: 13.2, marginTop: 10, lineHeight: 1.55 }}>
+                  {currentStageObj.summary}
+                </p>
+
+                <div className="report-box mono" style={{ marginTop: 10, marginBottom: 14 }}>
+                  <strong style={{ color: "#047857" }}>Live Plant Status for Stage {currentStageObj.stepNum}:</strong>
+                  {"\n"}
+                  {currentStageObj.liveSnapshot}
+                </div>
+
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <button className="btn btn-primary" onClick={() => selectTab(currentStageObj.targetTab)}>
+                    {currentStageObj.targetTabLabel} <ArrowRight size={15} />
+                  </button>
+                  {currentStageObj.toggleComplete && (
+                    <button className="btn" onClick={currentStageObj.toggleComplete}>
+                      {currentStageObj.completed ? "Mark Stage Incomplete" : "Mark Stage Complete"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 8: RULES */}
+          {activeTab === "rules" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div className="card">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                  <div className="section-title" style={{ marginBottom: 0 }}>
+                    <Scale size={18} color="#059669" />
+                    <span>EU CBAM 2026 Regulatory Rulebook & Governance</span>
+                  </div>
+                  <span className="pill pill-green">Last Checked: 12 December 2026</span>
+                </div>
+                <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 8, marginBottom: 0 }}>
+                  All calculation formulas and compliance checks in CarbonSetu use fixed deterministic rules derived from official European Union legislation. No rule change takes effect until reviewed and approved by a human compliance officer.
+                </p>
+              </div>
+
+              <div className="card">
+                <div className="section-title">
+                  <CheckCircle2 size={17} color="#059669" /> Active & Updated 2026 EU CBAM Rules ({filteredRules.length})
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  {filteredRules.map((r) => (
+                    <div key={r.id} className="slider-box" style={{ marginBottom: 0 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <span className="mono" style={{ fontSize: 12, color: "#4338CA", fontWeight: 700 }}>
+                            {r.id}
+                          </span>
+                          <strong style={{ fontSize: 13.8, color: "var(--text-main)" }}>{r.topic}</strong>
+                        </div>
+                        <span className="pill pill-green">{r.approvalStatus}</span>
+                      </div>
+
+                      <p style={{ fontSize: 12.8, color: "var(--text-secondary)", marginTop: 6, lineHeight: 1.55 }}>
+                        {r.currentRule}
+                      </p>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 16,
+                          flexWrap: "wrap",
+                          fontSize: 11.8,
+                          color: "var(--text-muted)",
+                          marginTop: 8,
+                          paddingTop: 8,
+                          borderTop: "1px solid var(--border)",
+                        }}
+                      >
+                        <span>
+                          <strong>Official Source:</strong>{" "}
+                          <a
+                            href={r.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: "#4F46E5", textDecoration: "underline", display: "inline-flex", alignItems: "center", gap: 3 }}
+                          >
+                            {r.officialSource} <ExternalLink size={11} />
+                          </a>
+                        </span>
+                        <span>
+                          <strong>Last Checked:</strong> {r.lastChecked}
+                        </span>
+                        <span>
+                          <strong>Governance:</strong> {r.approvedBy}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="main-grid">
+                <div className="card">
+                  <div className="section-title">
+                    <RefreshCw size={17} color="#B45309" /> Human Approval Gate for Rule Updates
+                  </div>
+                  <p style={{ color: "var(--text-muted)", fontSize: 12.5, marginTop: -6, marginBottom: 12 }}>
+                    When the European Commission publishes a quarterly certificate price or benchmark revision, a human compliance officer must verify the official source and sign off before updating the rulebook.
+                  </p>
+
+                  <div className="field">
+                    <label>Rule ID to Update</label>
+                    <select
+                      value={pendingRuleChange.targetRuleId}
+                      onChange={(e) =>
+                        setPendingRuleChange((prev) => ({ ...prev, targetRuleId: e.target.value }))
+                      }
+                    >
+                      {rulesList.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.id} — {r.topic}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="field">
+                    <label>Proposed Regulatory Update Text</label>
+                    <input
+                      value={pendingRuleChange.proposedText}
+                      onChange={(e) =>
+                        setPendingRuleChange((prev) => ({ ...prev, proposedText: e.target.value }))
+                      }
+                    />
+                  </div>
+
+                  <div className="two-col">
+                    <div className="field">
+                      <label>Official Source Citation</label>
+                      <input
+                        value={pendingRuleChange.officialSource}
+                        onChange={(e) =>
+                          setPendingRuleChange((prev) => ({ ...prev, officialSource: e.target.value }))
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Last-Checked Date</label>
+                      <input
+                        type="date"
+                        value={pendingRuleChange.checkedDate}
+                        onChange={(e) =>
+                          setPendingRuleChange((prev) => ({ ...prev, checkedDate: e.target.value }))
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>Human Approver Name & Role (Required to Approve)</label>
+                    <input
+                      placeholder="e.g., Sneha Bhosale — Export Compliance Lead"
+                      value={pendingRuleChange.approverName}
+                      onChange={(e) =>
+                        setPendingRuleChange((prev) => ({ ...prev, approverName: e.target.value }))
+                      }
+                    />
+                  </div>
+
+                  <button
+                    className="btn btn-primary"
+                    disabled={!pendingRuleChange.approverName.trim()}
+                    onClick={handleApproveRuleChange}
+                    style={{
+                      opacity: pendingRuleChange.approverName.trim() ? 1 : 0.45,
+                      cursor: pendingRuleChange.approverName.trim() ? "pointer" : "not-allowed",
+                    }}
+                  >
+                    <UserCheck size={15} /> Approve & Publish Rule Update
+                  </button>
+                </div>
+
+                <div className="card">
+                  <div className="section-title">
+                    <History size={17} color="#059669" /> Human Rule-Approval Log & Platform Guardrails
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}>
+                    {ruleApprovalLog.map((entry, idx) => (
+                      <div key={idx} className="report-box mono" style={{ marginBottom: 0, padding: "10px 14px" }}>
+                        <strong style={{ color: "#047857" }}>[{entry.timestamp}]</strong> {entry.ruleId} — Approved by{" "}
+                        <strong>{entry.approvedBy}</strong>
+                        {"\n"}
+                        {entry.summary}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="note-box">
+                    <div>
+                      • <strong>Carbon Accounting Definition:</strong> Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
+                    </div>
+                    <div style={{ marginTop: 4 }}>
+                      • <strong>Fixed Formulas Only:</strong> All emissions, SEFA benchmarks, and scores are computed with fixed formulas — never generative AI.
+                    </div>
+                    <div style={{ marginTop: 4 }}>
+                      • <strong>Key Statutory Deadline:</strong> <strong>30 September 2027</strong> for the EU importer&apos;s 2026 annual CBAM declaration.
+                    </div>
+                    <div style={{ marginTop: 4 }}>
+                      • <strong>Green Lending & SEBI Disclosures:</strong> A better score may help get lower interest; the lender decides. Get legal advice on whether your score counts as an ESG rating that needs SEBI registration.
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </main>
+      </div>
 
-        {/* PLACEHOLDER PANEL FOR THE FINAL REMAINING TAB (AI ADVICE) */}
-        {activeTab === "ai_advice" && (
-          <div className="card" style={{ padding: 28 }}>
-            <div className="section-title" style={{ fontSize: "1.1rem" }}>
-              {activeTabObj && <activeTabObj.icon size={20} color="#10b981" />}
-              <span>{activeTabObj?.label}</span>
-              <span className="pill pill-amber" style={{ marginLeft: "auto" }}>
-                Ready to Build
-              </span>
-            </div>
-            <p style={{ color: "#94a3b8", fontSize: "0.92rem", marginTop: 8 }}>
-              Connected to <strong>{form.factory_name}</strong> ({result?.product || form.product_code}).
-              Tell me what exact sections, data, or features you want in <strong>AI Advice</strong> and we will finish the final tab!
-            </p>
-          </div>
-        )}
-      </main>
+      {/* RIGHT-SIDE DOCKED CBAM COPILOT DRAWER (360px) */}
+      <CopilotDrawer
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        messages={copilotMessages}
+        onSendMessage={sendCopilotMessage}
+        factoryName={form.factory_name}
+      />
     </div>
   );
 }
