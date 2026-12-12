@@ -131,12 +131,15 @@ def run_cbam_calculation(req: CalculationRequest) -> dict:
     total_plant_footprint_see = direct_see + indirect_see
 
     # SEFA (Specific Embedded Free Allocation) under Implementing Regulation (EU) 2025/2620:
-    # 1) Actual declarations use Column A bottom-up process BM* + precursor mass ratio * precursor BM*
-    precursor_mass_ratio = req.precursor_tonnes / req.total_production_tonnes
-    sefa_actual_2026 = CBAM_FACTOR_2026 * (
-        cfg["process_benchmark_col_a"]
-        + precursor_mass_ratio * cfg["precursor_benchmark_col_a"]
-    )
+    # 1) Actual declarations use Column A bottom-up process BM* + precursor BM* (or full-chain BM* if integrated with 0 bought precursors)
+    if req.precursor_tonnes > 0:
+        effective_precursor_ratio = min(1.05, req.precursor_tonnes / req.total_production_tonnes)
+        sefa_actual_2026 = CBAM_FACTOR_2026 * (
+            cfg["process_benchmark_col_a"]
+            + effective_precursor_ratio * cfg["precursor_benchmark_col_a"]
+        )
+    else:
+        sefa_actual_2026 = CBAM_FACTOR_2026 * cfg["eu_benchmark_col_b_default"]
 
     # 2) Default-value declarations use Column B whole-chain benchmark
     sefa_default_2026 = CBAM_FACTOR_2026 * cfg["eu_benchmark_col_b_default"]

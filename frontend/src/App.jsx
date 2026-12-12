@@ -104,6 +104,7 @@ export default function App() {
   const handleCsvUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const text = await file.text();
     const fd = new FormData();
     fd.append("file", file);
     try {
@@ -113,6 +114,34 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "CSV parse error");
+
+      const lines = text.trim().split(/\r?\n/);
+      const headers = lines[0].split(",").map((h) => h.trim());
+      const rows = lines.slice(1).map((line) => line.split(",").map((c) => c.trim()));
+      const colSum = (name) => {
+        const idx = headers.indexOf(name);
+        return idx === -1 ? 0 : rows.reduce((acc, r) => acc + (Number(r[idx]) || 0), 0);
+      };
+      const firstVal = (name, fallback) => {
+        const idx = headers.indexOf(name);
+        return idx !== -1 && rows[0]?.[idx] ? rows[0][idx] : fallback;
+      };
+
+      setForm((prev) => ({
+        ...prev,
+        factory_name: firstVal("factory_name", prev.factory_name),
+        product_code: firstVal("product_code", prev.product_code),
+        total_production_tonnes: colSum("production_tonnes") || prev.total_production_tonnes,
+        export_tonnes: colSum("export_tonnes") || prev.export_tonnes,
+        eu_buyer_annual_cbam_tonnes:
+          data.cbam_result.eu_buyer_annual_cbam_tonnes || prev.eu_buyer_annual_cbam_tonnes,
+        coal_tonnes: colSum("coal_tonnes"),
+        natural_gas_1000m3: colSum("natural_gas_1000m3"),
+        diesel_kl: colSum("diesel_kl"),
+        electricity_mwh: colSum("electricity_mwh"),
+        precursor_tonnes: colSum("precursor_tonnes"),
+      }));
+
       setResult(data.cbam_result);
       setUploadNote(`Parsed ${data.months_parsed} monthly rows from ${file.name}`);
     } catch (err) {
