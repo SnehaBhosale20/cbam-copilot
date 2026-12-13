@@ -40,6 +40,7 @@ import {
   Sun,
   Moon,
   Globe,
+  MapPin,
 } from "lucide-react";
 import {
   EmissionsBreakdownChart,
@@ -48,6 +49,7 @@ import {
   generateCopilotReply,
 } from "./components/CbamChartsAndCopilot";
 import { LANGUAGES, getT } from "./i18n";
+import { COUNTRY_LIST, getCountryConfig, formatMoney } from "./jurisdictions";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
@@ -64,33 +66,64 @@ const TABS = [
 
 const PRODUCT_PARAMS = {
   steel_hrc: {
+    name: "Hot-Rolled Steel Coils (CN 7208)",
+    sector: "Iron & Steel",
     india_default_base: 4.28,
+    uk_default_see: 2.45,
     eu_benchmark_col_b: 1.37,
     process_bm_col_a: 0.132,
     precursor_bm_col_a: 1.288,
     precursor_ef: 1.85,
+    indirect_included_eu: false,
+    uk_rate_gbp: 9.69,
+    est_price_gbp_per_tonne: 620,
   },
   steel_fasteners: {
+    name: "Steel Fasteners & Screws (CN 7318)",
+    sector: "Iron & Steel",
     india_default_base: 2.95,
+    uk_default_see: 2.6,
     eu_benchmark_col_b: 1.48,
     process_bm_col_a: 0.195,
     precursor_bm_col_a: 1.24,
     precursor_ef: 1.62,
+    indirect_included_eu: false,
+    uk_rate_gbp: 9.69,
+    est_price_gbp_per_tonne: 1150,
   },
   aluminium_ext: {
+    name: "Aluminium Extrusions (CN 7604)",
+    sector: "Aluminium",
     india_default_base: 3.44,
+    uk_default_see: 6.8,
     eu_benchmark_col_b: 1.48,
     process_bm_col_a: 0.21,
     precursor_bm_col_a: 1.39,
     precursor_ef: 2.15,
+    indirect_included_eu: false,
+    uk_rate_gbp: 9.79,
+    est_price_gbp_per_tonne: 2350,
   },
   cement_portland: {
+    name: "Portland Cement Clinker (CN 2523)",
+    sector: "Cement",
     india_default_base: 0.85,
+    uk_default_see: 1.375,
     eu_benchmark_col_b: 0.69,
     process_bm_col_a: 0.69,
     precursor_bm_col_a: 0.0,
     precursor_ef: 0.0,
+    indirect_included_eu: true,
+    uk_rate_gbp: 8.78,
+    est_price_gbp_per_tonne: 95,
   },
+};
+
+const EU_QUARTER_PRICES = {
+  Q1_2026: 75.36,
+  Q2_2026: 75.28,
+  Q3_2026: 82.32,
+  Q4_2026_EST: 85.84,
 };
 
 const SAMPLE_PRESETS = {
@@ -100,6 +133,7 @@ const SAMPLE_PRESETS = {
     quarter: "Q3_2026",
     export_tonnes: 1200,
     eu_buyer_annual_cbam_tonnes: 4500,
+    buyer_annual_value_gbp: 820000,
     total_production_tonnes: 5000,
     coal_tonnes: 120,
     natural_gas_1000m3: 380,
@@ -116,6 +150,7 @@ const SAMPLE_PRESETS = {
     quarter: "Q3_2026",
     export_tonnes: 650,
     eu_buyer_annual_cbam_tonnes: 2800,
+    buyer_annual_value_gbp: 1550000,
     total_production_tonnes: 2200,
     coal_tonnes: 65,
     natural_gas_1000m3: 290,
@@ -132,6 +167,7 @@ const SAMPLE_PRESETS = {
     quarter: "Q3_2026",
     export_tonnes: 18,
     eu_buyer_annual_cbam_tonnes: 42,
+    buyer_annual_value_gbp: 34000,
     total_production_tonnes: 600,
     coal_tonnes: 15,
     natural_gas_1000m3: 75,
@@ -203,80 +239,167 @@ const INITIAL_VAULT_EVIDENCE = [
   },
 ];
 
-const INITIAL_REGULATORY_RULES = [
-  {
-    id: "RULE-01",
-    topic: "Definitive Phase Start & First Surrender Timeline",
-    currentRule:
-      "Definitive CBAM regime started on 1 January 2026. CBAM certificate sales on the central platform open on 1 February 2027, and the EU importer's first annual CBAM declaration and certificate surrender for 2026 imports is due by 30 September 2027 (moved from 31 May under the Omnibus simplification).",
-    officialSource: "Regulation (EU) 2023/956 as amended by Regulation (EU) 2025/2083 (EUR-Lex)",
-    sourceUrl: "https://eur-lex.europa.eu/eli/reg/2025/2083/oj",
-    lastChecked: "2026-12-12",
-    approvedBy: "Compliance Lead (Approved)",
-    approvalStatus: "Approved",
-  },
-  {
-    id: "RULE-02",
-    topic: "50-Tonne Cumulative Annual De Minimis Exemption",
-    currentRule:
-      "Replaces the old €150 per-consignment exemption. An EU importer bringing in 50 tonnes or less of cumulative net mass of CBAM goods per calendar year across all Annex I goods (excluding electricity and hydrogen) is exempt from CBAM obligations for that year.",
-    officialSource: "Regulation (EU) 2025/2083, Article 2a & EC Assessment (30 Sept 2026)",
-    sourceUrl: "https://taxation-customs.ec.europa.eu/news/cbam-de-minimis-threshold-assessment-2026-09-30_en",
-    lastChecked: "2026-12-12",
-    approvedBy: "Compliance Lead (Approved)",
-    approvalStatus: "Approved",
-  },
-  {
-    id: "RULE-03",
-    topic: "2026 Free Allocation Adjustment (SEFA) & 97.5% CBAM Factor",
-    currentRule:
-      "In 2026, EU ETS free allocation phase-out begins at 2.5% (CBAM factor = 97.5%). If actual emissions are declared (verified), SEFA uses Column A process + precursor benchmarks; if default values are used, SEFA uses Column B default benchmarks.",
-    officialSource: "Commission Implementing Regulation (EU) 2025/2620 of 16 Dec 2025 (OJ L, 22.12.2025)",
-    sourceUrl: "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202502620",
-    lastChecked: "2026-12-12",
-    approvedBy: "Compliance Lead (Approved)",
-    approvalStatus: "Approved",
-  },
-  {
-    id: "RULE-04",
-    topic: "Escalating Default Value Mark-Up Penalty (+10% / +20% / +30%)",
-    currentRule:
-      "When verified installation-specific data is unavailable, country- and product-specific default values apply with an escalating mark-up: +10% in 2026, +20% in 2027, and +30% from 2028 onwards (fertilisers are exempt from the escalating mark-up and instead adjust by 1% annually).",
-    officialSource: "European Commission CBAM Implementing Act on Default Values (Dec 2025)",
-    sourceUrl: "https://taxation-customs.ec.europa.eu/carbon-border-adjustment-mechanism_en",
-    lastChecked: "2026-12-12",
-    approvedBy: "Compliance Lead (Approved)",
-    approvalStatus: "Approved",
-  },
-  {
-    id: "RULE-05",
-    topic: "Direct vs. Indirect Electricity Emissions Scope (Metals vs. Cement)",
-    currentRule:
-      "For Iron & Steel (CN 72/73) and Aluminium (CN 76), 2026 CBAM certificate liability covers direct process and precursor emissions only—grid electricity and captive solar power do not reduce 2026 CBAM certificates (though they cut plant Scope 2 emissions). For Cement (CN 2523) and Fertilisers, both direct and indirect electricity emissions are counted.",
-    officialSource: "Regulation (EU) 2023/956, Annex II & Impl. Reg. (EU) 2025/2620",
-    sourceUrl: "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:L_202502620",
-    lastChecked: "2026-12-12",
-    approvedBy: "Compliance Lead (Approved)",
-    approvalStatus: "Approved",
-  },
-  {
-    id: "RULE-06",
-    topic: "Quarterly Certificate Holding Rule & Pricing Cadence",
-    currentRule:
-      "Authorised CBAM declarants must hold certificates on their account at the end of each quarter covering at least 50% (reduced from 80% under Omnibus) of embedded emissions imported since the start of the year. In 2026, certificate prices are published quarterly by the European Commission (Q1: €75.36, Q2: €75.28, Q3: €82.32/tCO2e); from 2027, prices are calculated weekly.",
-    officialSource: "Regulation (EU) 2025/2083 & EC CBAM Certificate Price Registry",
-    sourceUrl: "https://taxation-customs.ec.europa.eu/carbon-border-adjustment-mechanism_en",
-    lastChecked: "2026-12-12",
-    approvedBy: "Compliance Lead (Approved)",
-    approvalStatus: "Approved",
-  },
-];
+// Deterministic local mirror of backend/main.py used only while backend wakes up or redeploys
+function computeLocalMultiCountry(form, countryCode) {
+  const jur = getCountryConfig(countryCode);
+  const cfg = PRODUCT_PARAMS[form.product_code] || PRODUCT_PARAMS.steel_hrc;
+  const code = jur.code;
+
+  const totalProd = Math.max(1, Number(form.total_production_tonnes) || 1);
+  const coalShifted = form.coal_tonnes * (form.coal_to_gas_pct / 100);
+  const effCoal = form.coal_tonnes - coalShifted;
+  const effGas = form.natural_gas_1000m3 + coalShifted * 1.18;
+  const directFuelCo2 = effCoal * 2.42 + effGas * 1.95 + form.diesel_kl * 2.68;
+
+  const scrapFactor = 1 - (form.scrap_increase_pct / 100) * 0.78;
+  const precursorCo2 = form.precursor_tonnes * cfg.precursor_ef * scrapFactor;
+
+  const baselineIndirectCo2 = form.electricity_mwh * 0.716;
+  const effGridMwh = form.electricity_mwh * (1 - form.solar_share_pct / 100);
+  const indirectCo2 = effGridMwh * 0.716;
+  const plantScope2Saved = baselineIndirectCo2 - indirectCo2;
+
+  const directSee = (directFuelCo2 + precursorCo2) / totalProd;
+  const indirectSee = indirectCo2 / totalProd;
+
+  const indirectCounted =
+    code === "EU" || code === "EEA_NO_IS"
+      ? cfg.indirect_included_eu
+      : code === "TW";
+
+  const cbamSee = directSee + (indirectCounted ? indirectSee : 0);
+
+  let unitPriceLocal = EU_QUARTER_PRICES[form.quarter] || 82.32;
+  let sefaActual = 0;
+  let sefaDefault = 0;
+  let defaultSee = cfg.india_default_base * jur.defaultMarkup;
+
+  if (code === "EU" || code === "EEA_NO_IS") {
+    if (code === "EEA_NO_IS" && ["Q1_2026", "Q2_2026", "Q3_2026"].includes(form.quarter)) {
+      unitPriceLocal = EU_QUARTER_PRICES.Q4_2026_EST;
+    }
+    if (form.precursor_tonnes > 0) {
+      const ratio = Math.min(1.05, form.precursor_tonnes / totalProd);
+      sefaActual = jur.cbamFactor * (cfg.process_bm_col_a + ratio * cfg.precursor_bm_col_a);
+    } else {
+      sefaActual = jur.cbamFactor * cfg.eu_benchmark_col_b;
+    }
+    sefaDefault = jur.cbamFactor * cfg.eu_benchmark_col_b;
+  } else if (code === "UK") {
+    unitPriceLocal = cfg.uk_rate_gbp;
+    sefaActual = 0;
+    sefaDefault = 0;
+    defaultSee = cfg.uk_default_see;
+  } else if (code === "AU") {
+    unitPriceLocal = 38.0;
+    sefaActual = jur.cbamFactor * cfg.eu_benchmark_col_b;
+    sefaDefault = jur.cbamFactor * cfg.eu_benchmark_col_b;
+  } else {
+    unitPriceLocal = 300.0;
+    sefaActual = jur.cbamFactor * cfg.eu_benchmark_col_b;
+    sefaDefault = jur.cbamFactor * cfg.eu_benchmark_col_b;
+  }
+
+  const effBuyerTonnes = Math.max(form.eu_buyer_annual_cbam_tonnes, form.export_tonnes);
+  const estShipGbp = form.export_tonnes * cfg.est_price_gbp_per_tonne;
+  const effBuyerGbp = Math.max(form.buyer_annual_value_gbp || 0, estShipGbp);
+
+  const isExempt =
+    jur.thresholdType === "value_gbp"
+      ? effBuyerGbp < jur.thresholdValue
+      : effBuyerTonnes <= jur.thresholdValue;
+
+  const actualUnits = isExempt ? 0 : Math.max(0, cbamSee - sefaActual) * form.export_tonnes;
+  const defaultUnits = isExempt ? 0 : Math.max(0, defaultSee - sefaDefault) * form.export_tonnes;
+
+  const actualCost = actualUnits * unitPriceLocal;
+  const defaultCost = defaultUnits * unitPriceLocal;
+  const savingsLocal = Math.max(0, defaultCost - actualCost);
+  const savingsInrLakhs = (savingsLocal * jur.fxToInr) / 100000;
+
+  const noSolarIndirectSee = baselineIndirectCo2 / totalProd;
+  const noSolarSee = directSee + (indirectCounted ? noSolarIndirectSee : 0);
+  const noSolarUnits = isExempt ? 0 : Math.max(0, noSolarSee - sefaActual) * form.export_tonnes;
+  const solarTaxSaved = Math.max(0, (noSolarUnits - actualUnits) * unitPriceLocal);
+
+  return {
+    country_code: code,
+    jurisdiction: {
+      code,
+      name: jur.name.en,
+      short_name: jur.shortName.en,
+      legal_status: jur.statusBadge.en,
+      is_modeling_only: jur.isModelingOnly,
+      currency_code: jur.currencyCode,
+      currency_symbol: jur.currencySymbol,
+      fx_to_inr: jur.fxToInr,
+      unit_price_local: unitPriceLocal,
+      filing_deadline: jur.deadline.en,
+      authority: jur.authority.en,
+      instrument_label: code === "UK" ? "chargeable tCO₂e" : "CBAM certificates",
+      threshold_type: jur.thresholdType,
+      threshold_value: jur.thresholdValue,
+      threshold_metric_value: jur.thresholdType === "value_gbp" ? Math.round(effBuyerGbp) : Math.round(effBuyerTonnes),
+      cbam_factor: jur.cbamFactor,
+      default_markup_pct: Math.round((jur.defaultMarkup - 1) * 100),
+      pricing_model: jur.pricingModel,
+    },
+    factory_name: form.factory_name,
+    product: cfg.name,
+    sector: cfg.sector,
+    quarter: form.quarter,
+    verification_status: jur.isModelingOnly
+      ? "PLANNING ESTIMATE (Proposed / Pilot Framework)"
+      : `UNVERIFIED ESTIMATE (Pending Accredited Verifier for ${jur.shortName.en} CBAM)`,
+    certificate_price_eur: unitPriceLocal,
+    is_exempt_under_50t: isExempt,
+    eu_buyer_annual_cbam_tonnes: effBuyerTonnes,
+    buyer_annual_value_gbp: Math.round(effBuyerGbp),
+    indirect_emissions_counted: indirectCounted,
+    intensity_per_tonne: {
+      actual_see: Number(cbamSee.toFixed(3)),
+      direct_see: Number(directSee.toFixed(3)),
+      indirect_see: Number(indirectSee.toFixed(3)),
+      total_plant_footprint_see: Number((directSee + indirectSee).toFixed(3)),
+      eu_default_with_10pct_markup: Number(defaultSee.toFixed(3)),
+      sefa_actual_col_a_2026: Number(sefaActual.toFixed(3)),
+      sefa_default_col_b_2026: Number(sefaDefault.toFixed(3)),
+    },
+    solar_impact: {
+      cbam_tax_saved_eur: Number(solarTaxSaved.toFixed(2)),
+      cbam_tax_saved_local: Number(solarTaxSaved.toFixed(2)),
+      plant_scope2_co2_saved_tonnes: Number(plantScope2Saved.toFixed(2)),
+    },
+    financial_impact: {
+      actual_certificates: Number(actualUnits.toFixed(2)),
+      default_certificates: Number(defaultUnits.toFixed(2)),
+      actual_liability_eur: Number(actualCost.toFixed(2)),
+      default_liability_eur: Number(defaultCost.toFixed(2)),
+      net_savings_eur: Number(savingsLocal.toFixed(2)),
+      actual_liability_local: Number(actualCost.toFixed(2)),
+      default_liability_local: Number(defaultCost.toFixed(2)),
+      net_savings_local: Number(savingsLocal.toFixed(2)),
+      net_savings_inr_lakhs: Number(savingsInrLakhs.toFixed(2)),
+    },
+  };
+}
 
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("carbonsetu_theme") || "light");
   const [lang, setLang] = useState(() => localStorage.getItem("carbonsetu_lang") || "en");
+  const [countryCode, setCountryCode] = useState(
+    () => localStorage.getItem("carbonsetu_country") || "EU"
+  );
+
   const isDark = theme === "dark";
   const t = getT(lang);
+  const country = getCountryConfig(countryCode);
+  const countryName = country.name[lang] || country.name.en;
+  const countryShort = country.shortName[lang] || country.shortName.en;
+  const countryDeadline = country.deadline[lang] || country.deadline.en;
+  const countryDeadlineFull = country.deadlineFull[lang] || country.deadlineFull.en;
+  const countryStatusBadge = country.statusBadge[lang] || country.statusBadge.en;
+  const countryAuthority = country.authority[lang] || country.authority.en;
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -285,11 +408,22 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem("carbonsetu_lang", lang);
+    setCopilotMessages((prev) =>
+      prev.length === 1 && prev[0].isInitial
+        ? [{ role: "ai", text: getT(lang).copilot.initialGreeting, isInitial: true }]
+        : prev
+    );
   }, [lang]);
+
+  useEffect(() => {
+    localStorage.setItem("carbonsetu_country", countryCode);
+  }, [countryCode]);
 
   const [activeTab, setActiveTab] = useState("home");
   const [form, setForm] = useState(SAMPLE_PRESETS.pune_steel);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState(() =>
+    computeLocalMultiCountry(SAMPLE_PRESETS.pune_steel, localStorage.getItem("carbonsetu_country") || "EU")
+  );
   const [backendOnline, setBackendOnline] = useState(true);
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [uploadNote, setUploadNote] = useState("");
@@ -299,10 +433,11 @@ export default function App() {
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
   const [vaultFilter, setVaultFilter] = useState("all");
-  const [copilotMessages, setCopilotMessages] = useState([
+  const [copilotMessages, setCopilotMessages] = useState(() => [
     {
       role: "ai",
-      text: "Audit Check Active (EU Reg 2023/956 & 2025/2620):\n\nI flagged 1 pending precursor mill certificate in Proof Vault (EV-2026-04: 5,200 t upstream slab input). Confirming supplier SEE data avoids +10% India default mark-ups before the 30 September 2027 filing deadline.\n\nClick any quick prompt below or ask a question about your live plant figures.",
+      text: getT(localStorage.getItem("carbonsetu_lang") || "en").copilot.initialGreeting,
+      isInitial: true,
     },
   ]);
 
@@ -316,7 +451,6 @@ export default function App() {
     importer_50t_confirmation: false,
   });
 
-  // Optional Carbon Readiness Score toggle
   const [showReadinessScore, setShowReadinessScore] = useState(true);
 
   // Proof Vault state
@@ -348,7 +482,7 @@ export default function App() {
     },
   ]);
 
-  // Green Finance consent & bank sharing state
+  // Green Finance state
   const [lenderName, setLenderName] = useState("SIDBI / Green MSME Working Capital Desk");
   const [facilityPurpose, setFacilityPurpose] = useState(
     "Captive Solar PPA + Electric Induction / Scrap Sorting Upgrade"
@@ -358,48 +492,67 @@ export default function App() {
   const [shareIncludeReadinessScore, setShareIncludeReadinessScore] = useState(false);
   const [bankShareLog, setBankShareLog] = useState([]);
 
-  // CBAM Journey stage completion & active stage detail
+  // CBAM Journey state
   const [journeyUnderstood, setJourneyUnderstood] = useState(true);
   const [journeyReportShared, setJourneyReportShared] = useState(false);
   const [selectedJourneyStage, setSelectedJourneyStage] = useState("understand");
 
-  // Rules tab state: official source, last-checked date, human approval of rule changes
-  const [rulesList, setRulesList] = useState(INITIAL_REGULATORY_RULES);
+  // Per-country human-approved rule updates
+  const [customRuleUpdates, setCustomRuleUpdates] = useState({});
   const [pendingRuleChange, setPendingRuleChange] = useState({
-    targetRuleId: "RULE-06",
+    targetRuleId: "EU-01",
     proposedText:
-      "Q4 2026 provisional CBAM certificate rate estimated at €85.84/tCO2e pending official European Commission Q4 average publication in January 2027.",
-    officialSource: "European Commission DG TAXUD CBAM Certificate Price Notice",
-    checkedDate: "2026-12-12",
+      "Verified latest official tariff / certificate price schedule published by destination customs authority.",
+    officialSource: "Official Government Gazette / Customs Portal",
+    checkedDate: "2026-12-13",
     approverName: "",
   });
   const [ruleApprovalLog, setRuleApprovalLog] = useState([
     {
-      timestamp: "2026-12-12 23:15 IST",
-      ruleId: "RULE-01 to RULE-06",
-      summary: "Verified all 2026 definitive CBAM rules against EUR-Lex (EU) 2025/2083 & (EU) 2025/2620",
+      timestamp: "2026-12-13 16:00 IST",
+      ruleId: "EU / UK / EEA / AU / TW",
+      summary: "Verified global CBAM rules against EUR-Lex, HMRC Finance Act 2026, EEA Decision 283/2026, DCCEEW & MOENV",
       approvedBy: "Compliance Lead",
     },
   ]);
 
+  // Sync default rule target ID when switching countries
   useEffect(() => {
+    const firstRuleId = country.rules?.[0]?.id || "EU-01";
+    setPendingRuleChange((prev) => ({
+      ...prev,
+      targetRuleId: firstRuleId,
+      officialSource: country.authority.en,
+    }));
+  }, [countryCode]);
+
+  // Live calculation synced with FastAPI backend (+ instant deterministic fallback while Render wakes/redeploys)
+  useEffect(() => {
+    const localMirror = computeLocalMultiCountry(form, countryCode);
+    setResult(localMirror);
+
     const timer = setTimeout(() => {
       fetch(`${API_BASE}/api/calculate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, country_code: countryCode }),
       })
         .then((res) => res.json())
         .then((data) => {
-          setResult(data);
           setBackendOnline(true);
+          if (data && data.country_code === countryCode && data.jurisdiction) {
+            setResult(data);
+          } else {
+            setResult(localMirror);
+          }
         })
         .catch(() => {
           setBackendOnline(false);
+          setResult(localMirror);
         });
     }, 120);
     return () => clearTimeout(timer);
-  }, [form]);
+  }, [form, countryCode]);
 
   const updateField = (key, value) => {
     setForm((prev) => {
@@ -416,7 +569,14 @@ export default function App() {
   };
 
   const sendCopilotMessage = (promptText) => {
-    const reply = generateCopilotReply(promptText, { form, result, docs, vaultItems, lang });
+    const reply = generateCopilotReply(promptText, {
+      form,
+      result,
+      docs,
+      vaultItems,
+      lang,
+      country,
+    });
     setCopilotMessages((prev) => [
       ...prev,
       { role: "user", text: promptText },
@@ -424,6 +584,16 @@ export default function App() {
     ]);
     setCopilotOpen(true);
   };
+
+  // Currency & numeric helpers for active jurisdiction
+  const currSym = result?.jurisdiction?.currency_symbol || country.currencySymbol;
+  const currCode = result?.jurisdiction?.currency_code || country.currencyCode;
+  const unitPriceLocal = result?.jurisdiction?.unit_price_local ?? result?.certificate_price_eur ?? 82.32;
+  const actualCostLocal = result?.financial_impact?.actual_liability_local ?? result?.financial_impact?.actual_liability_eur ?? 0;
+  const defaultCostLocal = result?.financial_impact?.default_liability_local ?? result?.financial_impact?.default_liability_eur ?? 0;
+  const savingsLocal = result?.financial_impact?.net_savings_local ?? result?.financial_impact?.net_savings_eur ?? 0;
+  const solarSavedLocal = result?.solar_impact?.cbam_tax_saved_local ?? result?.solar_impact?.cbam_tax_saved_eur ?? 0;
+  const markupPct = result?.jurisdiction?.default_markup_pct ?? Math.round((country.defaultMarkup - 1) * 100);
 
   const handleVaultFileSelect = (e) => {
     const file = e.target.files?.[0];
@@ -611,7 +781,7 @@ export default function App() {
     const fd = new FormData();
     fd.append("file", file);
     try {
-      const res = await fetch(`${API_BASE}/api/upload-csv`, {
+      const res = await fetch(`${API_BASE}/api/upload-csv?country_code=${countryCode}`, {
         method: "POST",
         body: fd,
       });
@@ -646,7 +816,9 @@ export default function App() {
       }));
 
       setDocs((prev) => ({ ...prev, utility_bills: true, production_logs: true }));
-      setResult(data.cbam_result);
+      if (data.cbam_result?.country_code === countryCode) {
+        setResult(data.cbam_result);
+      }
       setUploadNote(`Parsed ${data.months_parsed} monthly rows from ${file.name}`);
     } catch (err) {
       setUploadNote(`Error: ${err.message}`);
@@ -670,61 +842,68 @@ export default function App() {
 
   const downloadCbamReport = () => {
     if (!result) return;
+    const thresholdLine =
+      countryCode === "UK"
+        ? `UK Buyer 12-Month Value  : GBP ${Number(result.buyer_annual_value_gbp || form.buyer_annual_value_gbp).toLocaleString()} (Threshold: GBP 50,000)`
+        : `Buyer Annual CBAM Total  : ${result.eu_buyer_annual_cbam_tonnes} tonnes (Threshold: ${country.thresholdValue}t/yr)`;
+
     const reportText = `====================================================================
-EU CBAM INSTALLATION COMMUNICATION REPORT — UNVERIFIED ESTIMATE
-Generated by CarbonSetu Compliance Copilot (Pending Accredited Audit)
+${country.name.en.toUpperCase()} — INSTALLATION COMMUNICATION REPORT
+Generated by CarbonSetu Global CBAM Compliance Copilot
+Legal Status: ${country.statusBadge.en}
+Authority   : ${country.authority.en}
 ====================================================================
 1. INSTALLATION & PRODUCT IDENTIFICATION
+   Destination Jurisdiction : ${country.name.en}
    Installation Name        : ${result.factory_name}
    Product & CN Code        : ${result.product}
-   CBAM Sector              : ${result.sector}
+   Sector                   : ${result.sector}
    Reporting Period         : ${result.quarter}
    Verification Status      : ${result.verification_status}
    This Shipment Volume     : ${form.export_tonnes} tonnes
-   EU Buyer Annual Total    : ${result.eu_buyer_annual_cbam_tonnes} tonnes (all CBAM goods)
-   50t Importer Threshold   : ${result.is_exempt_under_50t ? "MAY BE EXEMPT (EU buyer cumulative imports <= 50t/yr)" : "SUBJECT TO CBAM SURRENDER (> 50t/yr — Annual Declaration due 30 Sept 2027)"}
+   ${thresholdLine}
+   Exemption Verdict        : ${result.is_exempt_under_50t ? country.exemptLabel.en : country.mandatoryLabel.en}
 
 2. SPECIFIC EMBEDDED EMISSIONS (tCO2e / tonne)
-   Unverified Actual SEE        : ${result.intensity_per_tonne.actual_see} tCO2e/t
-   - Direct Process & Precursor : ${result.intensity_per_tonne.direct_see} tCO2e/t
-   - Indirect Electricity SEE   : ${result.intensity_per_tonne.indirect_see} tCO2e/t (${result.indirect_emissions_counted ? "Included in 2026 Scope" : "Excluded from 2026 CBAM Scope for Metals"})
-   EU Default Value (+10% Pen.) : ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO2e/t
-   SEFA (Actual Col. A, 2026)   : ${result.intensity_per_tonne.sefa_actual_col_a_2026} tCO2e/t (Process + Precursor BM*)
-   SEFA (Default Col. B, 2026)  : ${result.intensity_per_tonne.sefa_default_col_b_2026} tCO2e/t
+   Actual SEE (Jurisdiction Scope) : ${result.intensity_per_tonne.actual_see} tCO2e/t
+   - Direct Process & Precursor    : ${result.intensity_per_tonne.direct_see} tCO2e/t
+   - Indirect Electricity SEE      : ${result.intensity_per_tonne.indirect_see} tCO2e/t (${result.indirect_emissions_counted ? "Included in Scope" : "Excluded from Tax Scope"})
+   Default Reference SEE           : ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO2e/t${markupPct > 0 ? ` (includes +${markupPct}% markup)` : ""}
+   Free Allocation Deduction (SEFA): ${countryCode === "UK" ? "Netted directly into HMRC Sector Rate" : `${result.intensity_per_tonne.sefa_actual_col_a_2026} tCO2e/t`}
 
-3. FINANCIAL & CERTIFICATE ESTIMATE (${result.quarter} @ EUR ${result.certificate_price_eur}/tCO2e)
-   Certificates Needed (Actual) : ${result.financial_impact.actual_certificates} CBAM Certificates
-   Certificates Needed (Default): ${result.financial_impact.default_certificates} CBAM Certificates
-   Est. Buyer Cost (Actual Data): EUR ${result.financial_impact.actual_liability_eur.toLocaleString()}
-   Est. Buyer Cost (If Default) : EUR ${result.financial_impact.default_liability_eur.toLocaleString()}
-   EST. DEFAULT PENALTY SAVED   : EUR ${result.financial_impact.net_savings_eur.toLocaleString()} (INR ${result.financial_impact.net_savings_inr_lakhs} Lakhs)
+3. FINANCIAL ESTIMATE (${currCode} ${unitPriceLocal}/tCO2e)
+   Chargeable Units (Actual)  : ${result.financial_impact.actual_certificates} ${result.jurisdiction?.instrument_label || "units"}
+   Chargeable Units (Default) : ${result.financial_impact.default_certificates} ${result.jurisdiction?.instrument_label || "units"}
+   Est. Buyer Cost (Actual)   : ${currCode} ${actualCostLocal.toLocaleString()}
+   Est. Buyer Cost (Default)  : ${currCode} ${defaultCostLocal.toLocaleString()}
+   EST. DEFAULT PENALTY SAVED : ${currCode} ${savingsLocal.toLocaleString()} (INR ${result.financial_impact.net_savings_inr_lakhs} Lakhs)
 
-4. 2026 AUDIT READINESS & KEY DEADLINE
-   Importer 2026 Annual CBAM Declaration Deadline: 30 September 2027
+4. FILING DEADLINE & AUDIT READINESS
+   Destination Filing Deadline: ${country.deadlineFull.en}
    [x] Fuel & power meter logs compiled for ${form.total_production_tonnes}t total output
    [${docs.precursor_mill_certs ? "x" : " "}] Precursor mill certificates logged (${form.precursor_tonnes}t input)
-   [${docs.accredited_verifier_signoff ? "x" : " "}] Accredited EU/ISO 14065 verifier physical site inspection & sign-off
+   [${docs.accredited_verifier_signoff ? "x" : " "}] Accredited ISO 14065 verifier sign-off
 ====================================================================`;
 
     const blob = new Blob([reportText], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `EU_CBAM_Unverified_Estimate_${form.quarter}.txt`;
+    a.download = `${countryCode}_CBAM_Estimate_${form.quarter}.txt`;
     a.click();
     setJourneyReportShared(true);
   };
 
   const buyerEmailDraft = result
-    ? `Subject: Unverified 2026 EU CBAM Embedded Emissions Estimate — ${result.factory_name} (${result.quarter})
+    ? `Subject: ${country.shortName.en} CBAM Embedded Emissions Estimate — ${result.factory_name} (${result.quarter})
 
-Dear EU Procurement & Compliance Team,
+Dear ${country.shortName.en} Procurement & Compliance Team,
 
-Please find our preliminary, unverified Specific Embedded Emissions (SEE) estimate for ${form.export_tonnes} tonnes of ${result.product} shipped in ${result.quarter} (report available for download via Export EU Buyer Report).
+Please find our preliminary Specific Embedded Emissions (SEE) estimate for ${form.export_tonnes} tonnes of ${result.product} prepared under ${country.authority.en} (${country.statusBadge.en}).
 
-Based on our plant-level fuel, power, and precursor logs (currently pending accredited EU/ISO 14065 verifier sign-off), our estimated SEE is ${result.intensity_per_tonne.actual_see} tCO2e/t compared to the marked-up India default value of ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO2e/t. Once verified, using our installation data instead of default values is estimated to reduce your CBAM certificate liability on this shipment from EUR ${result.financial_impact.default_liability_eur.toLocaleString()} to EUR ${result.financial_impact.actual_liability_eur.toLocaleString()} — saving approx. EUR ${result.financial_impact.net_savings_eur.toLocaleString()} (INR ${result.financial_impact.net_savings_inr_lakhs} Lakhs).
+Based on our metered fuel, power, and precursor logs, our estimated SEE in ${country.shortName.en} scope is ${result.intensity_per_tonne.actual_see} tCO2e/t compared to the applicable default value of ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO2e/t. Using our installation data instead of default values reduces estimated buyer CBAM exposure on this shipment from ${formatMoney(defaultCostLocal, currSym)} to ${formatMoney(actualCostLocal, currSym)} — saving approx. ${formatMoney(savingsLocal, currSym)} (INR ${result.financial_impact.net_savings_inr_lakhs} Lakhs).
 
-Please confirm your cumulative annual CBAM import tonnage (50-tonne de minimis threshold check) ahead of the 30 September 2027 deadline for your 2026 annual CBAM declaration, and let us know your verifier submission timeline.
+Please confirm your ${countryCode === "UK" ? "rolling 12-month import value (£50,000 HMRC threshold)" : `cumulative annual CBAM import volume (${country.thresholdValue}t threshold)`} ahead of the ${country.deadline.en} filing deadline.
 
 Best regards,
 Export Compliance Desk | ${result.factory_name}`
@@ -739,7 +918,7 @@ Export Compliance Desk | ${result.factory_name}`
 
   const activeTabMeta = t.tabs[activeTab] || t.tabs.home;
 
-  // Step-by-step intermediate values for the "Calculations" audit & formula tab
+  // Step-by-step intermediate values for Calculations tab
   const pCfg = PRODUCT_PARAMS[form.product_code] || PRODUCT_PARAMS.steel_hrc;
   const coalShifted = form.coal_tonnes * (form.coal_to_gas_pct / 100);
   const effCoal = form.coal_tonnes - coalShifted;
@@ -754,73 +933,78 @@ Export Compliance Desk | ${result.factory_name}`
       ? Math.min(1.05, form.precursor_tonnes / form.total_production_tonnes)
       : 0;
 
-  // Fixed-Formula Overall Status & Optional Carbon Readiness Score
+  // Overall Status checklist (adapts to selected country)
+  const aiT = t.overall.actionItems;
   const actionItems = [
     {
       id: "utility_bills",
-      title: "Monthly Utility & Fuel Meter Invoices (Coal, Gas, Diesel, Grid Power)",
-      owner: "Exporter Factory Team",
-      dueDate: "15 Jan 2027 (Q4 Close)",
-      status: docs.utility_bills ? "Ready" : "Overdue",
-      reason: "Required to prove actual direct fuel combustion instead of +10% marked-up India default values.",
+      title: aiT.utility_bills.title,
+      owner: aiT.utility_bills.owner,
+      dueDate: aiT.utility_bills.dueDate,
+      statusKey: docs.utility_bills ? "Ready" : "Overdue",
+      statusLabel: docs.utility_bills ? t.overall.statusReady : t.overall.statusOverdue,
+      reason: aiT.utility_bills.reason,
     },
     {
       id: "production_logs",
-      title: "Production Batch & CN Code Output Ledger",
-      owner: "Exporter Factory Team",
-      dueDate: "15 Jan 2027 (Q4 Close)",
-      status: docs.production_logs ? "Ready" : "Overdue",
-      reason: "Denominator for Specific Embedded Emissions (SEE = total tCO2e ÷ total output tonnes).",
+      title: aiT.production_logs.title,
+      owner: aiT.production_logs.owner,
+      dueDate: aiT.production_logs.dueDate,
+      statusKey: docs.production_logs ? "Ready" : "Overdue",
+      statusLabel: docs.production_logs ? t.overall.statusReady : t.overall.statusOverdue,
+      reason: aiT.production_logs.reason,
     },
     {
       id: "precursor_mill_certs",
-      title: "Upstream Precursor Supplier SEE Certificates (Slabs / Billets / Wire Rod)",
-      owner: "Precursor Supplier & Exporter",
-      dueDate: "28 Feb 2027",
-      status:
+      title: aiT.precursor_mill_certs.title,
+      owner: aiT.precursor_mill_certs.owner,
+      dueDate: aiT.precursor_mill_certs.dueDate,
+      statusKey: form.precursor_tonnes === 0 || docs.precursor_mill_certs ? "Ready" : "Needs Attention",
+      statusLabel:
         form.precursor_tonnes === 0 || docs.precursor_mill_certs
-          ? "Ready"
-          : "Needs Attention",
+          ? t.overall.statusReady
+          : t.overall.statusNeedsAttention,
       reason:
         form.precursor_tonnes === 0
-          ? "Not applicable (0t bought precursors entered)."
-          : `Mandatory for ${form.precursor_tonnes}t of bought precursors; missing supplier data forces EU default precursor factors.`,
+          ? aiT.precursor_mill_certs.reasonZero
+          : `${form.precursor_tonnes}t — ${aiT.precursor_mill_certs.reason}`,
     },
     {
       id: "monitoring_methodology",
-      title: "EU CBAM Monitoring Methodology Plan (Impl. Reg. 2025/2620)",
-      owner: "Exporter Compliance Officer",
-      dueDate: "31 Mar 2027",
-      status: docs.monitoring_methodology ? "Ready" : "Needs Attention",
-      reason: "Documents meter calibration, system boundaries, and scrap-ratio calculation rules for the verifier.",
+      title: `${countryShort} CBAM — ${aiT.monitoring_methodology.title}`,
+      owner: aiT.monitoring_methodology.owner,
+      dueDate: aiT.monitoring_methodology.dueDate,
+      statusKey: docs.monitoring_methodology ? "Ready" : "Needs Attention",
+      statusLabel: docs.monitoring_methodology ? t.overall.statusReady : t.overall.statusNeedsAttention,
+      reason: aiT.monitoring_methodology.reason,
     },
     {
       id: "accredited_verifier_signoff",
-      title: "Accredited EU / ISO 14065 Verifier Physical Site Audit & Sign-Off",
-      owner: "Accredited Verifier + Exporter",
-      dueDate: "30 Jun 2027 (Pre-Filing Buffer)",
-      status:
+      title: aiT.accredited_verifier_signoff.title,
+      owner: aiT.accredited_verifier_signoff.owner,
+      dueDate: countryDeadline,
+      statusKey: result?.is_exempt_under_50t || docs.accredited_verifier_signoff ? "Ready" : "Needs Attention",
+      statusLabel:
         result?.is_exempt_under_50t || docs.accredited_verifier_signoff
-          ? "Ready"
-          : "Needs Attention",
+          ? t.overall.statusReady
+          : t.overall.statusNeedsAttention,
       reason: result?.is_exempt_under_50t
-        ? "Buyer cumulative imports <= 50t/yr (de minimis exemption likely applies)."
-        : "Unverified estimates cannot be submitted as actual values in the EU CBAM Registry.",
+        ? country.exemptLabel[lang] || country.exemptLabel.en
+        : aiT.accredited_verifier_signoff.reason,
     },
     {
       id: "importer_50t_confirmation",
-      title: "EU Importer Annual CBAM Declaration & Certificate Surrender",
-      owner: "EU Importer (Authorised CBAM Declarant)",
-      dueDate: "30 September 2027 (Statutory Deadline)",
-      status: docs.importer_50t_confirmation ? "Ready" : "Needs Attention",
-      reason:
-        "Statutory deadline of 30 September 2027 for the importer's 2026 annual CBAM declaration and certificate surrender.",
+      title: `${countryShort} Importer Return & Threshold Confirmation (${country.thresholdTitle[lang] || country.thresholdTitle.en})`,
+      owner: `${countryShort} Importer / Declarant`,
+      dueDate: countryDeadline,
+      statusKey: docs.importer_50t_confirmation ? "Ready" : "Needs Attention",
+      statusLabel: docs.importer_50t_confirmation ? t.overall.statusReady : t.overall.statusNeedsAttention,
+      reason: countryDeadlineFull,
     },
   ];
 
-  const overdueCount = actionItems.filter((a) => a.status === "Overdue").length;
-  const attentionCount = actionItems.filter((a) => a.status === "Needs Attention").length;
-
+  const overdueCount = actionItems.filter((a) => a.statusKey === "Overdue").length;
+  const attentionCount = actionItems.filter((a) => a.statusKey === "Needs Attention").length;
   const overallReadinessState =
     overdueCount > 0 ? "Overdue" : attentionCount > 0 ? "Needs Attention" : "Ready";
 
@@ -854,31 +1038,11 @@ Export Compliance Desk | ${result.factory_name}`
   const totalReadinessScore = dataQualityPts + intensityPts + progressPts + compliancePts;
 
   const scoreImprovements = [];
-  if (!docs.precursor_mill_certs && form.precursor_tonnes > 0) {
-    scoreImprovements.push(
-      "+10 pts (Data Quality): Collect verified SEE certificates from your upstream precursor supplier."
-    );
-  }
-  if (!docs.monitoring_methodology) {
-    scoreImprovements.push(
-      "+7 pts (Compliance): Complete your written EU CBAM Monitoring Methodology Plan."
-    );
-  }
-  if (!docs.accredited_verifier_signoff && !result?.is_exempt_under_50t) {
-    scoreImprovements.push(
-      "+8 pts (Compliance): Schedule your accredited EU/ISO 14065 verifier site audit before 30 June 2027."
-    );
-  }
-  if (!docs.importer_50t_confirmation) {
-    scoreImprovements.push(
-      "+5 pts (Compliance): Confirm cumulative annual CBAM volume & 30 September 2027 filing timeline with your EU importer."
-    );
-  }
-  if (progressPts < 15) {
-    scoreImprovements.push(
-      `+${20 - progressPts} pts (Progress): Model higher recycled scrap share, coal-to-gas switching, or captive solar in the Home simulator.`
-    );
-  }
+  if (!docs.precursor_mill_certs && form.precursor_tonnes > 0) scoreImprovements.push(t.overall.tipPrecursor);
+  if (!docs.monitoring_methodology) scoreImprovements.push(t.overall.tipMethod);
+  if (!docs.accredited_verifier_signoff && !result?.is_exempt_under_50t) scoreImprovements.push(t.overall.tipVerifier);
+  if (!docs.importer_50t_confirmation) scoreImprovements.push(t.overall.tipImporter);
+  if (progressPts < 15) scoreImprovements.push(`+${20 - progressPts} ${t.overall.tipProgress}`);
 
   // Green Finance Bank Report Text
   const confirmedProofs = vaultItems.filter((v) => v.status === "Confirmed by User");
@@ -886,11 +1050,12 @@ Export Compliance Desk | ${result.factory_name}`
     ? `====================================================================
 GREEN FINANCE BORROWER EMISSIONS & DECARBONIZATION REPORT
 Consent-Controlled Disclosure — Prepared via CarbonSetu
+Target Export Jurisdiction: ${country.name.en} (${country.statusBadge.en})
 ====================================================================
 1. BORROWER & FACILITY PROFILE
    Borrower Installation    : ${result.factory_name}
    Export Product & CN Code : ${result.product} (${result.sector})
-   Reporting Period         : ${result.quarter}
+   Destination Market       : ${country.name.en} (${country.authority.en})
    Target Lender / Desk     : ${lenderName}
    Proposed Facility Purpose: ${facilityPurpose}
    Requested CapEx Facility : INR ${requestedCapexInrLakhs} Lakhs
@@ -899,12 +1064,12 @@ Consent-Controlled Disclosure — Prepared via CarbonSetu
    Definition               : Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
    Direct Process & Precursor : ${result.intensity_per_tonne.direct_see} tCO2e/t
    Indirect Grid Power SEE  : ${result.intensity_per_tonne.indirect_see} tCO2e/t
-   Total CBAM Scope SEE     : ${result.intensity_per_tonne.actual_see} tCO2e/t (Unverified Estimate)
-   EU Default Benchmark     : ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO2e/t (+10% 2026 mark-up)
-   Est. CBAM Penalty Avoided: EUR ${result.financial_impact.net_savings_eur.toLocaleString()} (INR ${result.financial_impact.net_savings_inr_lakhs} Lakhs on ${form.export_tonnes}t shipment)
-   Statutory CBAM Deadline  : 30 September 2027 (Importer 2026 annual declaration)${
+   ${country.shortName.en} Scope SEE        : ${result.intensity_per_tonne.actual_see} tCO2e/t
+   ${country.shortName.en} Default Benchmark: ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO2e/t
+   Est. CBAM Penalty Avoided: ${currCode} ${savingsLocal.toLocaleString()} (INR ${result.financial_impact.net_savings_inr_lakhs} Lakhs)
+   Destination Deadline     : ${country.deadlineFull.en}${
      shareIncludeReadinessScore
-       ? `\n   Optional Readiness Score : ${totalReadinessScore}/100 (Fixed formula: Data ${dataQualityPts}/30 + Intensity ${intensityPts}/30 + Progress ${progressPts}/20 + Compliance ${compliancePts}/20)`
+       ? `\n   Optional Readiness Score : ${totalReadinessScore}/100 (Fixed formula)`
        : "\n   Optional Readiness Score : Withheld by borrower consent preference"
    }
 
@@ -912,18 +1077,15 @@ Consent-Controlled Disclosure — Prepared via CarbonSetu
 ${
   confirmedProofs.length > 0
     ? confirmedProofs
-        .map(
-          (p) =>
-            `   - [${p.id}] ${p.category}: ${p.docName} | ${p.extractedMetric} | Confirmed: ${p.lastEditedAt}`
-        )
+        .map((p) => `   - [${p.id}] ${p.category}: ${p.docName} | ${p.extractedMetric} | Confirmed: ${p.lastEditedAt}`)
         .join("\n")
     : "   - No user-confirmed documents attached yet."
 }
 
 4. DECARBONIZATION & TRANSITION REDUCTION PLAN
-   - Lever 1 (Recycled Scrap Input)   : ${form.scrap_increase_pct}% increase modeled (cuts upstream precursor CO2)
+   - Lever 1 (Recycled Scrap Input)   : ${form.scrap_increase_pct}% increase modeled
    - Lever 2 (Coal-to-Gas Fuel Shift) : ${form.coal_to_gas_pct}% thermal kiln fuel transition modeled
-   - Lever 3 (Captive / PPA Solar)    : ${form.solar_share_pct}% renewable electricity share (cuts ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO2e plant Scope 2 footprint)
+   - Lever 3 (Captive / PPA Solar)    : ${form.solar_share_pct}% renewable electricity share (cuts ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO2e Scope 2)
 
 5. GOVERNANCE & REGULATORY DISCLOSURES
    - Borrower Consent Status: EXPLICIT CONSENT GRANTED BY BORROWER FOR THIS LENDER SHARE
@@ -939,22 +1101,21 @@ ${
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Green_Finance_Bank_Report_${form.quarter}.txt`;
+    a.download = `Green_Finance_${countryCode}_Bank_Report_${form.quarter}.txt`;
     a.click();
 
     setBankShareLog((prev) => [
       {
         timestamp: nowStr,
-        lender: lenderName,
-        includedScore: shareIncludeReadinessScore ? `Yes (${totalReadinessScore}/100)` : "No (Emissions + Proofs + Plan only)",
+        lender: `${lenderName} (${countryCode})`,
+        includedScore: shareIncludeReadinessScore ? `Yes (${totalReadinessScore}/100)` : "No",
         proofCount: confirmedProofs.length,
-        status: "Shared with Explicit Borrower Consent",
       },
       ...prev,
     ]);
   };
 
-  // CBAM Journey: understand -> collect -> calculate -> report -> reduce
+  // CBAM Journey (country-adaptive)
   const collectDone =
     docs.utility_bills &&
     docs.production_logs &&
@@ -968,37 +1129,38 @@ ${
     form.coal_to_gas_pct > 0 ||
     form.solar_share_pct >= 20;
 
+  const js = t.journey.steps;
   const journeySteps = [
     {
       id: "understand",
       stepNum: 1,
-      title: "Understand",
-      subtitle: "Scope, CN Codes & 50t Rule",
+      title: js.understand.title,
+      subtitle: `${countryShort} · ${country.thresholdTitle[lang] || country.thresholdTitle.en}`,
       completed: journeyUnderstood,
-      statusLabel: journeyUnderstood ? "Completed" : "In Progress",
-      summary:
-        "Learn carbon accounting (measuring greenhouse gas emissions of an organisation or product), map CN codes, check if your EU buyer exceeds 50t/yr cumulative imports, and note the 30 September 2027 declaration deadline.",
-      liveSnapshot: `Product: ${result?.product || form.product_code} · EU Buyer Annual Total: ${form.eu_buyer_annual_cbam_tonnes}t (${
-        result?.is_exempt_under_50t ? "May be exempt <= 50t" : "Mandatory surrender > 50t"
-      })`,
+      statusLabel: journeyUnderstood ? t.journey.completed : js.understand.pendingLabel,
+      summary: js.understand.summary,
+      liveSnapshot: `${countryName} · ${countryStatusBadge} · ${
+        result?.is_exempt_under_50t
+          ? country.exemptLabel[lang] || country.exemptLabel.en
+          : country.mandatoryLabel[lang] || country.mandatoryLabel.en
+      }`,
       targetTab: "rules",
-      targetTabLabel: "Open Rules Tab",
+      targetTabLabel: js.understand.targetTabLabel,
       toggleComplete: () => setJourneyUnderstood((v) => !v),
     },
     {
       id: "collect",
       stepNum: 2,
-      title: "Collect",
-      subtitle: "Bills, Meters & Precursor Proofs",
+      title: js.collect.title,
+      subtitle: js.collect.subtitle,
       completed: collectDone,
-      statusLabel: collectDone ? "Completed" : "Pending Precursor / Logs",
-      summary:
-        "Gather monthly electricity bills, coal/gas/diesel invoices, renewable certificates, production logs, and upstream precursor mill SEE certificates—confirmed by a human in Proof Vault.",
-      liveSnapshot: `${confirmedProofs.length}/${vaultItems.length} Proof Vault documents confirmed · Precursor certs: ${
+      statusLabel: collectDone ? t.journey.completed : js.collect.pendingLabel,
+      summary: js.collect.summary,
+      liveSnapshot: `${confirmedProofs.length}/${vaultItems.length} Proof Vault docs confirmed · Precursors: ${
         form.precursor_tonnes === 0 || docs.precursor_mill_certs ? "Ready" : "Missing"
       }`,
       targetTab: "proof_vault",
-      targetTabLabel: "Open Proof Vault",
+      targetTabLabel: js.collect.targetTabLabel,
       toggleComplete: () =>
         setDocs((prev) => ({
           ...prev,
@@ -1010,47 +1172,44 @@ ${
     {
       id: "calculate",
       stepNum: 3,
-      title: "Calculate",
-      subtitle: "Fixed-Formula SEE & Col. A SEFA",
+      title: js.calculate.title,
+      subtitle: `${countryShort} (${currCode})`,
       completed: calculateDone,
-      statusLabel: calculateDone ? "Completed" : "Awaiting Logs",
-      summary:
-        "Compute direct combustion CO2, precursor CO2, and 2026 Column A SEFA free-allocation deductions using fixed deterministic formulas (never generative AI).",
+      statusLabel: calculateDone ? t.journey.completed : js.calculate.pendingLabel,
+      summary: js.calculate.summary,
       liveSnapshot: result
-        ? `Actual SEE: ${result.intensity_per_tonne.actual_see} tCO2e/t vs. EU Default ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO2e/t (Saves ₹${result.financial_impact.net_savings_inr_lakhs} L)`
-        : "Calculating...",
+        ? `Actual SEE: ${result.intensity_per_tonne.actual_see} tCO2e/t vs. Default ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO2e/t · Tax: ${formatMoney(actualCostLocal, currSym)} · Saves: ${formatMoney(savingsLocal, currSym)} (₹${result.financial_impact.net_savings_inr_lakhs} L)`
+        : "...",
       targetTab: "calculations",
-      targetTabLabel: "Inspect Formula Audit",
+      targetTabLabel: js.calculate.targetTabLabel,
       toggleComplete: null,
     },
     {
       id: "report",
       stepNum: 4,
-      title: "Report",
-      subtitle: "Verifier Audit & EU Buyer Filing",
+      title: js.report.title,
+      subtitle: `${countryDeadline}`,
       completed: reportDone,
-      statusLabel: reportDone ? "Completed" : "Needs Verifier / Share",
-      summary:
-        "Export the Installation Communication Report, complete accredited EU/ISO 14065 verification, and coordinate with your EU importer ahead of the 30 September 2027 deadline for the 2026 declaration.",
-      liveSnapshot: `Buyer Report Shared: ${journeyReportShared ? "Yes" : "Not yet"} · Verifier Sign-Off: ${
+      statusLabel: reportDone ? t.journey.completed : js.report.pendingLabel,
+      summary: `${js.report.summary} (${countryDeadlineFull})`,
+      liveSnapshot: `${countryShort} Report Shared: ${journeyReportShared ? "Yes" : "No"} · Verifier: ${
         docs.accredited_verifier_signoff ? "Signed" : "Pending"
-      }`,
+      } · Deadline: ${countryDeadline}`,
       targetTab: "overall_status",
-      targetTabLabel: "Check Overall Status",
+      targetTabLabel: js.report.targetTabLabel,
       toggleComplete: () => setJourneyReportShared((v) => !v),
     },
     {
       id: "reduce",
       stepNum: 5,
-      title: "Reduce",
-      subtitle: "Decarbonize & Green Finance",
+      title: js.reduce.title,
+      subtitle: js.reduce.subtitle,
       completed: reduceDone,
-      statusLabel: reduceDone ? "Completed" : "Actionable Levers Ready",
-      summary:
-        "Lower future CBAM certificate costs via recycled scrap, coal-to-gas fuel switching, and solar power—and optionally share a consent-gated report with green lenders.",
-      liveSnapshot: `Active Levers: ${form.scrap_increase_pct}% Scrap · ${form.coal_to_gas_pct}% Coal→Gas · ${form.solar_share_pct}% Solar`,
+      statusLabel: reduceDone ? t.journey.completed : js.reduce.pendingLabel,
+      summary: js.reduce.summary,
+      liveSnapshot: `${form.scrap_increase_pct}% Scrap · ${form.coal_to_gas_pct}% Coal→Gas · ${form.solar_share_pct}% Solar`,
       targetTab: "green_finance",
-      targetTabLabel: "Open Green Finance",
+      targetTabLabel: js.reduce.targetTabLabel,
       toggleComplete: null,
     },
   ];
@@ -1060,30 +1219,39 @@ ${
   const currentStageObj =
     journeySteps.find((s) => s.id === selectedJourneyStage) || journeySteps[0];
 
-  // Human-approved rule update handler
+  // Active country's rulebook (combining built-in country rules + any human-approved updates)
+  const activeCountryRules = (country.rules || []).map((r) => {
+    const update = customRuleUpdates[r.id];
+    const topicText = r.topic[lang] || r.topic.en;
+    const baseRuleText = r.currentRule[lang] || r.currentRule.en;
+    return {
+      ...r,
+      topicText,
+      ruleText: update ? `${baseRuleText} [Update: ${update.text}]` : baseRuleText,
+      officialSource: update?.source || r.officialSource,
+      lastChecked: update?.date || r.lastChecked,
+      approvedBy: update?.approver || r.approvedBy,
+    };
+  });
+
   const handleApproveRuleChange = () => {
     if (!pendingRuleChange.approverName.trim()) return;
     const nowStr = new Date().toLocaleString("en-IN", { hour12: false }) + " IST";
 
-    setRulesList((prev) =>
-      prev.map((r) =>
-        r.id === pendingRuleChange.targetRuleId
-          ? {
-              ...r,
-              currentRule: `${r.currentRule} [Update: ${pendingRuleChange.proposedText}]`,
-              officialSource: pendingRuleChange.officialSource,
-              lastChecked: pendingRuleChange.checkedDate,
-              approvedBy: `${pendingRuleChange.approverName.trim()} (Human Approved)`,
-              approvalStatus: "Approved",
-            }
-          : r
-      )
-    );
+    setCustomRuleUpdates((prev) => ({
+      ...prev,
+      [pendingRuleChange.targetRuleId]: {
+        text: pendingRuleChange.proposedText,
+        source: pendingRuleChange.officialSource,
+        date: pendingRuleChange.checkedDate,
+        approver: `${pendingRuleChange.approverName.trim()} (Human Approved)`,
+      },
+    }));
 
     setRuleApprovalLog((prev) => [
       {
         timestamp: nowStr,
-        ruleId: pendingRuleChange.targetRuleId,
+        ruleId: `${countryCode} / ${pendingRuleChange.targetRuleId}`,
         summary: pendingRuleChange.proposedText,
         approvedBy: pendingRuleChange.approverName.trim(),
       },
@@ -1093,7 +1261,7 @@ ${
     setPendingRuleChange((prev) => ({ ...prev, approverName: "" }));
   };
 
-  // Filtered vault & rules based on search bar
+  // Filtered vault & rules
   const searchLower = globalSearch.trim().toLowerCase();
   const filteredVaultItems = vaultItems.filter((item) => {
     const matchesFilter =
@@ -1109,49 +1277,68 @@ ${
     return matchesFilter && matchesSearch;
   });
 
-  const filteredRules = rulesList.filter(
+  const filteredRules = activeCountryRules.filter(
     (r) =>
       !searchLower ||
       r.id.toLowerCase().includes(searchLower) ||
-      r.topic.toLowerCase().includes(searchLower) ||
-      r.currentRule.toLowerCase().includes(searchLower)
+      r.topicText.toLowerCase().includes(searchLower) ||
+      r.ruleText.toLowerCase().includes(searchLower)
   );
 
-  // Live prioritized AI Advice cards derived from current plant inputs
+  // Country-adaptive AI Advice cards
   const advisoryCards = [
     {
       id: "adv-precursor",
-      priority: form.precursor_tonnes > 0 && !docs.precursor_mill_certs ? "High Impact" : "Verified",
+      priority:
+        form.precursor_tonnes > 0 && !docs.precursor_mill_certs
+          ? t.aiAdvice.highImpact
+          : t.aiAdvice.verified,
       tone: form.precursor_tonnes > 0 && !docs.precursor_mill_certs ? "amber" : "green",
-      title: "Eliminate Precursor Default Value Exposure",
+      title: `${countryShort} — ${t.aiAdvice.card1Title}`,
       detail:
         form.precursor_tonnes > 0
-          ? `Upstream precursors contribute ${precursorCo2.toFixed(1)} tCO₂e (${form.precursor_tonnes} t input). Request verified SEE statements from your slab/billet supplier before 28 Feb 2027.`
-          : "Zero purchased precursors entered — full integrated direct boundary applies.",
+          ? lang === "hi"
+            ? `${countryName} के लिए अपस्ट्रीम प्रीकर्सर से ${precursorCo2.toFixed(1)} tCO₂e उत्सर्जन होता है (${form.precursor_tonnes} टन)। ${countryDeadline} से पहले सप्लायर से सत्यापित SEE प्रमाणपत्र मँगाएँ।`
+            : lang === "mr"
+            ? `${countryName} साठी अपस्ट्रीम प्रीकर्सरमुळे ${precursorCo2.toFixed(1)} tCO₂e उत्सर्जन होते (${form.precursor_tonnes} टन). ${countryDeadline} पूर्वी पुरवठादाराकडून सत्यापित SEE प्रमाणपत्र मागवा.`
+            : `For ${countryName}, upstream precursors contribute ${precursorCo2.toFixed(1)} tCO₂e (${form.precursor_tonnes} t input). Request verified SEE statements from your supplier ahead of ${countryDeadline}.`
+          : t.aiAdvice.card1Zero,
       prompt: t.copilot.chips[1],
-      actionLabel: "Draft Supplier Email",
+      actionLabel: t.aiAdvice.card1Btn,
     },
     {
       id: "adv-decarb",
-      priority: "Cost Lever",
+      priority: t.aiAdvice.costLever,
       tone: "indigo",
-      title: "Direct Emissions Decarbonization Levers",
+      title: `${countryShort} — ${t.aiAdvice.card2Title}`,
       detail: result?.indirect_emissions_counted
-        ? `For ${result.sector}, both direct fuel and electricity cut CBAM certificates. Combining captive solar (${form.solar_share_pct}%) with coal-to-gas (${form.coal_to_gas_pct}%) lowers immediate tax liability.`
-        : `For ${result?.sector || "Metals"} in 2026, only direct fuel & precursor cuts reduce CBAM certificates. Increasing scrap share (${form.scrap_increase_pct}%) or coal-to-gas (${form.coal_to_gas_pct}%) cuts tax; solar (${form.solar_share_pct}%) cuts plant Scope 2 CO₂.`,
+        ? lang === "hi"
+          ? `${countryName} में प्रत्यक्ष ईंधन और बिजली दोनों शामिल हैं। सोलर (${form.solar_share_pct}%) और कोयला-से-गैस (${form.coal_to_gas_pct}%) से ${formatMoney(actualCostLocal, currSym)} कर सीधे घटता है।`
+          : lang === "mr"
+          ? `${countryName} मध्ये थेट इंधन आणि वीज दोन्ही समाविष्ट आहेत. सौर (${form.solar_share_pct}%) व कोळसा-ते-वायू (${form.coal_to_gas_pct}%) मुळे ${formatMoney(actualCostLocal, currSym)} कर थेट कमी होतो.`
+          : `Under ${countryName}, both direct fuel and indirect electricity count. Captive solar (${form.solar_share_pct}%) and coal-to-gas (${form.coal_to_gas_pct}%) directly cut your ${formatMoney(actualCostLocal, currSym)} tax exposure.`
+        : lang === "hi"
+        ? `${countryName} में इस उत्पाद के लिए केवल प्रत्यक्ष ईंधन और प्रीकर्सर कर दायरे में हैं। स्क्रैप (${form.scrap_increase_pct}%) या कोयला-से-गैस (${form.coal_to_gas_pct}%) कर घटाता है; सोलर (${form.solar_share_pct}%) प्लांट स्कोप 2 घटाता है।`
+        : lang === "mr"
+        ? `${countryName} मध्ये या उत्पादनासाठी फक्त थेट इंधन व प्रीकर्सर कर व्याप्तीत आहेत. स्क्रॅप (${form.scrap_increase_pct}%) किंवा कोळसा-ते-वायू (${form.coal_to_gas_pct}%) कर कमी करतो; सौर (${form.solar_share_pct}%) स्कोप 2 कमी करतो.`
+        : `Under ${countryName} rules for ${result?.sector || "Metals"}, only direct fuel & precursor cuts reduce CBAM tax. Increasing scrap (${form.scrap_increase_pct}%) or coal-to-gas (${form.coal_to_gas_pct}%) cuts tax; solar (${form.solar_share_pct}%) cuts plant Scope 2.`,
       prompt: t.copilot.chips[2],
-      actionLabel: "Analyze Savings",
+      actionLabel: t.aiAdvice.card2Btn,
     },
     {
       id: "adv-threshold",
-      priority: result?.is_exempt_under_50t ? "Exempt Check" : "Filing Required",
+      priority: result?.is_exempt_under_50t ? t.aiAdvice.exemptCheck : t.aiAdvice.filingRequired,
       tone: result?.is_exempt_under_50t ? "green" : "red",
-      title: "50-Tonne De Minimis & 30 September 2027 Verification",
+      title: `${country.thresholdTitle[lang] || country.thresholdTitle.en} · ${countryDeadline}`,
       detail: result?.is_exempt_under_50t
-        ? `EU buyer annual CBAM total is ${form.eu_buyer_annual_cbam_tonnes} t (<= 50 t/yr). Obtain written confirmation from the importer to document exemption under Reg. (EU) 2025/2083.`
-        : `EU buyer annual CBAM total is ${form.eu_buyer_annual_cbam_tonnes} t (> 50 t/yr). Schedule an accredited EU / ISO 14065 verifier site audit before 30 June 2027 to preserve €${result?.financial_impact?.net_savings_eur?.toLocaleString() || "0"} in savings.`,
+        ? `${country.exemptLabel[lang] || country.exemptLabel.en} — ${countryAuthority}.`
+        : lang === "hi"
+        ? `${country.mandatoryLabel.hi} (${countryAuthority})। ${formatMoney(savingsLocal, currSym)} की बचत सुरक्षित रखने के लिए ${countryDeadline} से पहले सत्यापन पूरा कराएँ।`
+        : lang === "mr"
+        ? `${country.mandatoryLabel.mr} (${countryAuthority}). ${formatMoney(savingsLocal, currSym)} ची बचत टिकवण्यासाठी ${countryDeadline} पूर्वी पडताळणी पूर्ण करा.`
+        : `${country.mandatoryLabel.en} (${countryAuthority}). Preserve ${formatMoney(savingsLocal, currSym)} in savings by completing accredited verification ahead of ${countryDeadline}.`,
       prompt: t.copilot.chips[0],
-      actionLabel: "Run Pre-Flight Check",
+      actionLabel: t.aiAdvice.card3Btn,
     },
   ];
 
@@ -1159,6 +1346,8 @@ ${
     setActiveTab(tabId);
     setMobileMenuOpen(false);
   };
+
+  const countryReminders = country.reminders[lang] || country.reminders.en;
 
   return (
     <div className="app-shell">
@@ -1174,7 +1363,7 @@ ${
           </div>
           <div>
             <h1>CarbonSetu</h1>
-            <p>{t.brandSub}</p>
+            <p>{countryShort} · {t.brandSub}</p>
           </div>
         </div>
 
@@ -1215,8 +1404,8 @@ ${
           </div>
           <div style={{ marginTop: 10, display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 11, color: "#94A3B8" }}>
             <span>{t.fastApiEngine}</span>
-            <span style={{ color: backendOnline ? "#34D399" : "#FCA5A5", fontWeight: 600 }}>
-              ● {backendOnline ? t.live : t.offline}
+            <span style={{ color: backendOnline ? "#34D399" : "#FBBF24", fontWeight: 600 }}>
+              ● {backendOnline ? t.live : "Local Engine"}
             </span>
           </div>
         </div>
@@ -1263,6 +1452,24 @@ ${
               </select>
             </div>
 
+            {/* COUNTRY / JURISDICTION SELECTOR — BESIDE DARK MODE */}
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <MapPin size={15} color="var(--emerald)" />
+              <select
+                className="period-select"
+                value={countryCode}
+                onChange={(e) => setCountryCode(e.target.value)}
+                aria-label="Select Destination Country / Jurisdiction"
+                style={{ fontWeight: 600, borderColor: "var(--emerald-border)" }}
+              >
+                {COUNTRY_LIST.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.badge} · {c.name[lang] || c.name.en} ({c.currencySymbol})
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* DARK / LIGHT MODE TOGGLE */}
             <button
               className="btn"
@@ -1273,20 +1480,22 @@ ${
               <span>{isDark ? t.lightMode : t.darkMode}</span>
             </button>
 
-            <select
-              className="period-select mono"
-              value={form.quarter}
-              onChange={(e) => updateField("quarter", e.target.value)}
-              aria-label="Reporting Period"
-            >
-              <option value="Q1_2026">FY 2026 · Q1 (€75.36)</option>
-              <option value="Q2_2026">FY 2026 · Q2 (€75.28)</option>
-              <option value="Q3_2026">FY 2026 · Q3 (€82.32)</option>
-              <option value="Q4_2026_EST">FY 2026 · Q4 Est. (€85.84)</option>
-            </select>
+            {(countryCode === "EU" || countryCode === "EEA_NO_IS") && (
+              <select
+                className="period-select mono"
+                value={form.quarter}
+                onChange={(e) => updateField("quarter", e.target.value)}
+                aria-label="Reporting Period"
+              >
+                <option value="Q1_2026">FY 2026 · Q1 (€75.36)</option>
+                <option value="Q2_2026">FY 2026 · Q2 (€75.28)</option>
+                <option value="Q3_2026">FY 2026 · Q3 (€82.32)</option>
+                <option value="Q4_2026_EST">FY 2026 · Q4 Est. (€85.84)</option>
+              </select>
+            )}
 
             <button className="btn btn-primary" onClick={downloadCbamReport}>
-              <Download size={15} /> {t.exportReport}
+              <Download size={15} /> {countryShort} · {t.exportReport}
             </button>
 
             <button
@@ -1304,23 +1513,47 @@ ${
             <div>
               <h2 className="page-title">{activeTabMeta.label}</h2>
               <p className="page-sub">
-                {form.factory_name} · {activeTabMeta.sub}
+                {form.factory_name} · <strong>{countryName}</strong> ({countryAuthority})
               </p>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <span className="pill pill-slate mono">{t.deadlineBadge}</span>
+              <span className={country.isModelingOnly ? "pill pill-indigo" : "pill pill-green"}>
+                {countryStatusBadge}
+              </span>
+              <span className="pill pill-slate mono">{countryDeadline}</span>
               {result && (
                 <span className={result.is_exempt_under_50t ? "pill pill-green" : "pill pill-amber"}>
-                  {result.is_exempt_under_50t ? t.exemptBadge : t.filingRequiredBadge}
+                  {result.is_exempt_under_50t
+                    ? country.exemptLabel[lang] || country.exemptLabel.en
+                    : country.mandatoryLabel[lang] || country.mandatoryLabel.en}
                 </span>
               )}
             </div>
           </div>
 
-          {!backendOnline && (
-            <div className="card" style={{ borderColor: "var(--red-border)", background: "var(--red-bg)", marginBottom: 18 }}>
-              <span className="pill pill-red">
-                <AlertTriangle size={14} /> Backend offline — start FastAPI / uvicorn on {API_BASE}
+          {country.isModelingOnly && (
+            <div
+              className="card"
+              style={{
+                borderColor: "var(--indigo-border)",
+                background: "var(--indigo-bg)",
+                marginBottom: 16,
+                padding: "11px 16px",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                fontSize: 12.8,
+                color: "var(--text-main)",
+              }}
+            >
+              <Info size={16} color="var(--indigo-text)" style={{ flexShrink: 0 }} />
+              <span>
+                <strong>{countryName} ({countryStatusBadge}):</strong>{" "}
+                {lang === "hi"
+                  ? "यह देश अभी प्रस्तावित/पायलट समीक्षा चरण में है। सभी आंकड़े नवीनतम सरकारी परामर्श के आधार पर निश्चित-सूत्र योजना अनुमान हैं।"
+                  : lang === "mr"
+                  ? "हा देश सध्या प्रस्तावित/पायलट आढावा टप्प्यात आहे. सर्व आकडे नवीनतम शासकीय सल्लामसलतीवर आधारित निश्चित-सूत्र नियोजन अंदाज आहेत."
+                  : "This jurisdiction is in proposed / pilot policy review. All calculations shown are deterministic planning estimates modeled on published government consultation parameters."}
               </span>
             </div>
           )}
@@ -1332,7 +1565,7 @@ ${
                 <section className="kpi-grid">
                   <div className="card">
                     <div className="kpi-label">
-                      <span>{t.kpi.actualSee}</span>
+                      <span>{countryShort} · {t.kpi.actualSee}</span>
                       <span className="pill pill-amber">{t.kpi.unverified}</span>
                     </div>
                     <div className="kpi-val mono">
@@ -1341,22 +1574,28 @@ ${
                     </div>
                     <div className="kpi-sub">
                       {t.kpi.direct}: <span className="mono">{result.intensity_per_tonne.direct_see}</span> · {t.kpi.indirect}:{" "}
-                      <span className="mono">{result.intensity_per_tonne.indirect_see}</span> · {t.kpi.defaultLabel}:{" "}
+                      <span className="mono">{result.intensity_per_tonne.indirect_see}</span> · Default
+                      {markupPct > 0 ? ` (+${markupPct}%)` : ""}:{" "}
                       <span className="mono">{result.intensity_per_tonne.eu_default_with_10pct_markup}</span>
                     </div>
                   </div>
 
                   <div className="card">
                     <div className="kpi-label">
-                      <span>{t.kpi.buyerTax}</span>
-                      <span className="pill pill-slate mono">€{result.certificate_price_eur}/t</span>
+                      <span>{countryShort} · {t.kpi.buyerTax}</span>
+                      <span className="pill pill-slate mono">
+                        {formatMoney(unitPriceLocal, currSym)}/t
+                      </span>
                     </div>
                     <div className="kpi-val mono">
-                      €{result.financial_impact.actual_liability_eur.toLocaleString()}
+                      {formatMoney(actualCostLocal, currSym)}
                     </div>
                     <div className="kpi-sub">
-                      <span className="mono">{result.financial_impact.actual_certificates}</span> {t.kpi.certificates} · Col. A SEFA:{" "}
-                      <span className="mono">{result.intensity_per_tonne.sefa_actual_col_a_2026}</span> tCO₂e/t
+                      <span className="mono">{result.financial_impact.actual_certificates}</span>{" "}
+                      {result.jurisdiction?.instrument_label || t.kpi.certificates} ·{" "}
+                      {countryCode === "UK"
+                        ? "UK ETS free allowance netted in HMRC rate"
+                        : `SEFA: ${result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t`}
                     </div>
                   </div>
 
@@ -1369,30 +1608,41 @@ ${
                       ₹{result.financial_impact.net_savings_inr_lakhs} L
                     </div>
                     <div className="kpi-sub">
-                      <span className="mono">€{result.financial_impact.net_savings_eur.toLocaleString()}</span> {t.kpi.savedVsDefault} (€
-                      {result.financial_impact.default_liability_eur.toLocaleString()})
+                      <span className="mono">{formatMoney(savingsLocal, currSym)}</span> {t.kpi.savedVsDefault} (
+                      {formatMoney(defaultCostLocal, currSym)})
                     </div>
                   </div>
 
                   <div className="card">
                     <div className="kpi-label">
-                      <span>{t.kpi.thresholdTitle}</span>
+                      <span>{country.thresholdTitle[lang] || country.thresholdTitle.en}</span>
                       <span className="pill pill-slate mono">{form.export_tonnes} {t.kpi.shipLabel}</span>
                     </div>
                     <div style={{ marginTop: 4 }}>
                       {result.is_exempt_under_50t ? (
                         <span className="pill pill-green" style={{ fontSize: 12, padding: "5px 10px" }}>
-                          <CheckCircle2 size={14} /> {t.kpi.mayBeExempt}
+                          <CheckCircle2 size={14} /> {country.exemptLabel[lang] || country.exemptLabel.en}
                         </span>
                       ) : (
                         <span className="pill pill-red" style={{ fontSize: 12, padding: "5px 10px" }}>
-                          <AlertTriangle size={14} /> {t.kpi.mandatoryDecl}
+                          <AlertTriangle size={14} /> {country.mandatoryLabel[lang] || country.mandatoryLabel.en}
                         </span>
                       )}
                     </div>
                     <div className="kpi-sub" style={{ marginTop: 8 }}>
-                      {t.kpi.buyerAnnualTotal}: <strong className="mono">{result.eu_buyer_annual_cbam_tonnes} t</strong> ·{" "}
-                      {result.indirect_emissions_counted ? t.kpi.directIndirect : t.kpi.directPrecursors}
+                      {countryCode === "UK" ? (
+                        <>
+                          12-mo UK import value:{" "}
+                          <strong className="mono">
+                            £{Number(result.buyer_annual_value_gbp || form.buyer_annual_value_gbp).toLocaleString()}
+                          </strong>
+                        </>
+                      ) : (
+                        <>
+                          {t.kpi.buyerAnnualTotal}: <strong className="mono">{result.eu_buyer_annual_cbam_tonnes} t</strong>
+                        </>
+                      )}{" "}
+                      · {result.indirect_emissions_counted ? t.kpi.directIndirect : t.kpi.directPrecursors}
                     </div>
                   </div>
                 </section>
@@ -1401,7 +1651,14 @@ ${
               {/* ANALYTICS ROW (7/5 SPLIT): RECHARTS + COMPLIANCE ALERTS */}
               {result && (
                 <section className="analytics-grid">
-                  <EmissionsBreakdownChart result={result} form={form} t={t} isDark={isDark} />
+                  <EmissionsBreakdownChart
+                    result={result}
+                    form={form}
+                    t={t}
+                    isDark={isDark}
+                    country={country}
+                    lang={lang}
+                  />
                   <ComplianceAlertsCard
                     form={form}
                     result={result}
@@ -1410,6 +1667,8 @@ ${
                     onFixWithCopilot={sendCopilotMessage}
                     onNavigate={selectTab}
                     t={t}
+                    country={country}
+                    lang={lang}
                   />
                 </section>
               )}
@@ -1449,10 +1708,10 @@ ${
                         value={form.quarter}
                         onChange={(e) => updateField("quarter", e.target.value)}
                       >
-                        <option value="Q1_2026">Q1 2026 (€75.36)</option>
-                        <option value="Q2_2026">Q2 2026 (€75.28)</option>
-                        <option value="Q3_2026">Q3 2026 (€82.32)</option>
-                        <option value="Q4_2026_EST">Q4 2026 Est. (€85.84)</option>
+                        <option value="Q1_2026">Q1 2026</option>
+                        <option value="Q2_2026">Q2 2026</option>
+                        <option value="Q3_2026">Q3 2026</option>
+                        <option value="Q4_2026_EST">Q4 2026 / 2027 Est.</option>
                       </select>
                     </div>
                     <div className="field">
@@ -1466,17 +1725,33 @@ ${
                     </div>
                   </div>
 
-                  <div className="field">
-                    <label>{t.home.buyerAnnualLabel}</label>
-                    <input
-                      className="mono"
-                      type="number"
-                      value={form.eu_buyer_annual_cbam_tonnes}
-                      onChange={(e) =>
-                        updateField("eu_buyer_annual_cbam_tonnes", Number(e.target.value))
-                      }
-                    />
-                  </div>
+                  {countryCode === "UK" ? (
+                    <div className="field">
+                      <label>UK Buyer&apos;s Rolling 12-Month CBAM Import Value (£ GBP — £50,000 HMRC check)</label>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={form.buyer_annual_value_gbp}
+                        onChange={(e) =>
+                          updateField("buyer_annual_value_gbp", Number(e.target.value))
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <div className="field">
+                      <label>
+                        {countryShort} · {t.home.buyerAnnualLabel} ({country.thresholdValue}t)
+                      </label>
+                      <input
+                        className="mono"
+                        type="number"
+                        value={form.eu_buyer_annual_cbam_tonnes}
+                        onChange={(e) =>
+                          updateField("eu_buyer_annual_cbam_tonnes", Number(e.target.value))
+                        }
+                      />
+                    </div>
+                  )}
 
                   <div className="two-col">
                     <div className="field">
@@ -1574,7 +1849,7 @@ ${
                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                   <div className="card">
                     <div className="section-title">
-                      <Sliders size={17} color="#059669" /> {t.home.simulatorTitle}
+                      <Sliders size={17} color="#059669" /> {t.home.simulatorTitle} ({countryShort})
                     </div>
 
                     <div className="slider-box">
@@ -1638,8 +1913,8 @@ ${
                           }}
                         >
                           {result.indirect_emissions_counted
-                            ? `2026 CBAM Electricity Scope Active: Saves €${result.solar_impact.cbam_tax_saved_eur.toLocaleString()} CBAM tax + ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e plant footprint.`
-                            : `CBAM Tax Saved: €0.00 (2026 metal rules exclude indirect electricity) · Plant Scope 2 Footprint Cut: ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e.`}
+                            ? `${countryShort} Scope 2 Active: ${t.chart.savesPrefix} ${formatMoney(solarSavedLocal, currSym)} CBAM tax + ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e plant footprint.`
+                            : `${countryShort} CBAM Tax Saved: ${formatMoney(0, currSym)} (indirect electricity excluded for this sector/country) · Plant Scope 2 Cut: ${result.solar_impact.plant_scope2_co2_saved_tonnes} tCO₂e.`}
                         </div>
                       )}
                     </div>
@@ -1658,7 +1933,7 @@ ${
                         }}
                       >
                         <div className="section-title" style={{ marginBottom: 0 }}>
-                          <Sparkles size={17} color="#4F46E5" /> {t.home.buyerEmailTitle}
+                          <Sparkles size={17} color="#4F46E5" /> {countryShort} · {t.home.buyerEmailTitle}
                         </div>
                         <button className="btn btn-sm" onClick={copyEmail}>
                           <Send size={13} /> {copiedEmail ? t.home.copied : t.home.copyEmail}
@@ -1679,10 +1954,7 @@ ${
                 <Info size={18} color="#4F46E5" style={{ flexShrink: 0, marginTop: 2 }} />
                 <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.55 }}>
                   <strong style={{ color: "var(--text-main)" }}>{t.sections.overallWhatIs}</strong>{" "}
-                  Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
-                  In CarbonSetu, every readiness status and score is computed using{" "}
-                  <strong>fixed deterministic formulas</strong> (never generative AI) from your metered fuel,
-                  precursor, and audit document logs.
+                  {t.overall.whatIsBody}
                 </div>
               </div>
 
@@ -1694,37 +1966,35 @@ ${
                   <div style={{ marginTop: 4 }}>
                     {overallReadinessState === "Ready" && (
                       <span className="pill pill-green" style={{ fontSize: 12.5, padding: "5px 11px" }}>
-                        <CheckCircle2 size={14} /> READY FOR FILING
+                        <CheckCircle2 size={14} /> {t.overall.readyForFiling}
                       </span>
                     )}
                     {overallReadinessState === "Needs Attention" && (
                       <span className="pill pill-amber" style={{ fontSize: 12.5, padding: "5px 11px" }}>
-                        <AlertTriangle size={14} /> NEEDS ATTENTION
+                        <AlertTriangle size={14} /> {t.overall.needsAttention}
                       </span>
                     )}
                     {overallReadinessState === "Overdue" && (
                       <span className="pill pill-red" style={{ fontSize: 12.5, padding: "5px 11px" }}>
-                        <AlertTriangle size={14} /> OVERDUE ITEMS
+                        <AlertTriangle size={14} /> {t.overall.overdueItems}
                       </span>
                     )}
                   </div>
                   <div className="kpi-sub" style={{ marginTop: 8 }}>
-                    {overdueCount} overdue · {attentionCount} needing action ·{" "}
-                    {actionItems.length - overdueCount - attentionCount} ready
+                    {overdueCount} {t.overall.overdue} · {attentionCount} {t.overall.needingAction} ·{" "}
+                    {actionItems.length - overdueCount - attentionCount} {t.overall.ready}
                   </div>
                 </div>
 
                 <div className="card">
                   <div className="kpi-label">
-                    <span>{t.sections.declarationDeadline}</span>
-                    <span className="pill pill-amber">Statutory</span>
+                    <span>{countryShort} · {t.sections.declarationDeadline}</span>
+                    <span className="pill pill-amber">{t.overall.statutory}</span>
                   </div>
-                  <div className="kpi-val mono" style={{ fontSize: 21, color: "var(--amber-text)" }}>
-                    30 Sept 2027
+                  <div className="kpi-val mono" style={{ fontSize: 20, color: "var(--amber-text)" }}>
+                    {countryDeadline}
                   </div>
-                  <div className="kpi-sub">
-                    Final EU importer deadline for 2026 annual CBAM declaration & certificate surrender
-                  </div>
+                  <div className="kpi-sub">{countryDeadlineFull}</div>
                 </div>
 
                 <div className="card">
@@ -1734,12 +2004,10 @@ ${
                   <div className="kpi-val mono">
                     {overdueCount + attentionCount}{" "}
                     <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text-muted)" }}>
-                      of {actionItems.length} items
+                      {t.overall.ofItems} {actionItems.length} {t.overall.itemsWord}
                     </span>
                   </div>
-                  <div className="kpi-sub">
-                    Toggle items below as documents arrive to recalculate readiness live
-                  </div>
+                  <div className="kpi-sub">{t.overall.toggleHint}</div>
                 </div>
 
                 <div className="card">
@@ -1750,7 +2018,7 @@ ${
                       style={{ padding: "2px 8px", fontSize: 11 }}
                       onClick={() => setShowReadinessScore((v) => !v)}
                     >
-                      {showReadinessScore ? "Hide" : "Show"}
+                      {showReadinessScore ? t.overall.hide : t.overall.show}
                     </button>
                   </div>
                   {showReadinessScore ? (
@@ -1759,13 +2027,11 @@ ${
                         {totalReadinessScore}
                         <span style={{ fontSize: 13, fontWeight: 500, color: "var(--text-muted)" }}>/100</span>
                       </div>
-                      <div className="kpi-sub">
-                        Fixed formula: Data (30) + Intensity (30) + Progress (20) + Compliance (20)
-                      </div>
+                      <div className="kpi-sub">{t.overall.scoreFormulaSub}</div>
                     </>
                   ) : (
                     <div className="kpi-sub" style={{ marginTop: 10 }}>
-                      Optional score hidden. Click <strong>Show</strong> to view fixed-formula score.
+                      {t.overall.scoreHiddenHint}
                     </div>
                   )}
                 </div>
@@ -1773,33 +2039,25 @@ ${
 
               <div className="card">
                 <div className="section-title">
-                  <Clock size={17} color="#D97706" /> {t.sections.upcomingDeadlines}
+                  <Clock size={17} color="#D97706" /> {countryName} — {t.sections.upcomingDeadlines}
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 12 }}>
-                  <div className="slider-box" style={{ marginBottom: 0 }}>
-                    <div style={{ fontSize: 11.5, color: "var(--amber-text)", fontWeight: 700 }}>
-                      REMINDER 1 · 15 JAN 2027 (EXPORTER)
+                  {countryReminders.map((rem, idx) => (
+                    <div key={idx} className="slider-box" style={{ marginBottom: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 11.5,
+                          color: idx === 2 ? "var(--red-text)" : idx === 1 ? "var(--indigo-text)" : "var(--amber-text)",
+                          fontWeight: 700,
+                        }}
+                      >
+                        {rem.head}
+                      </div>
+                      <div style={{ fontSize: 12.8, marginTop: 5, color: "var(--text-secondary)" }}>
+                        {rem.body}
+                      </div>
                     </div>
-                    <div style={{ fontSize: 12.8, marginTop: 5, color: "var(--text-secondary)" }}>
-                      Lock Q1–Q4 2026 fuel, grid power, and production logs before sharing preliminary SEE with EU buyers.
-                    </div>
-                  </div>
-                  <div className="slider-box" style={{ marginBottom: 0 }}>
-                    <div style={{ fontSize: 11.5, color: "var(--indigo-text)", fontWeight: 700 }}>
-                      REMINDER 2 · 30 JUN 2027 (VERIFIER)
-                    </div>
-                    <div style={{ fontSize: 12.8, marginTop: 5, color: "var(--text-secondary)" }}>
-                      Complete accredited EU / ISO 14065 verifier site inspection so actual SEE replaces +10% default penalties.
-                    </div>
-                  </div>
-                  <div className="slider-box" style={{ marginBottom: 0 }}>
-                    <div style={{ fontSize: 11.5, color: "var(--red-text)", fontWeight: 700 }}>
-                      STATUTORY DEADLINE · 30 SEPTEMBER 2027
-                    </div>
-                    <div style={{ fontSize: 12.8, marginTop: 5, color: "var(--text-secondary)" }}>
-                      EU importer must file the 2026 annual CBAM declaration and surrender CBAM certificates by <strong>30 September 2027</strong>.
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
@@ -1808,13 +2066,13 @@ ${
                   <FileWarning size={17} color="#DC2626" /> {t.sections.docChecklist}
                 </div>
                 <p style={{ color: "var(--text-muted)", fontSize: 12.8, marginTop: -6, marginBottom: 14 }}>
-                  Click any status button to mark a document received or pending — readiness status and score recalculate immediately using fixed rules.
+                  {t.overall.checklistHint}
                 </p>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {actionItems.map((item) => {
-                    const isReady = item.status === "Ready";
-                    const isOverdue = item.status === "Overdue";
+                    const isReady = item.statusKey === "Ready";
+                    const isOverdue = item.statusKey === "Overdue";
                     return (
                       <div
                         key={item.id}
@@ -1836,7 +2094,7 @@ ${
                                 isReady ? "pill pill-green" : isOverdue ? "pill pill-red" : "pill pill-amber"
                               }
                             >
-                              {item.status}
+                              {item.statusLabel}
                             </span>
                           </div>
                           <div style={{ fontSize: 12.3, color: "var(--text-muted)", marginTop: 4 }}>
@@ -1854,11 +2112,11 @@ ${
                           >
                             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                               <UserCheck size={13} color="#059669" />
-                              <strong>Owner:</strong> {item.owner}
+                              <strong>{t.overall.ownerLabel}:</strong> {item.owner}
                             </span>
                             <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
                               <Clock size={13} color="#D97706" />
-                              <strong>Deadline:</strong> {item.dueDate}
+                              <strong>{t.overall.deadlineLabel}:</strong> {item.dueDate}
                             </span>
                           </div>
                         </div>
@@ -1868,7 +2126,7 @@ ${
                           onClick={() => toggleDoc(item.id)}
                           style={{ minWidth: 130 }}
                         >
-                          {isReady ? "Mark Missing" : "Mark Received"}
+                          {isReady ? t.overall.markMissing : t.overall.markReceived}
                         </button>
                       </div>
                     );
@@ -1879,7 +2137,7 @@ ${
               {showReadinessScore && (
                 <div className="card" style={{ borderColor: "var(--emerald-border)" }}>
                   <div className="section-title">
-                    <Award size={17} color="#059669" /> {t.sections.optionalScore} (Fixed Formula:{" "}
+                    <Award size={17} color="#059669" /> {t.sections.optionalScore} ({t.overall.fixedFormulaLabel}:{" "}
                     <span className="mono">{totalReadinessScore} / 100</span>)
                   </div>
 
@@ -1892,59 +2150,59 @@ ${
                     }}
                   >
                     <div className="slider-box" style={{ marginBottom: 0 }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>1. DATA QUALITY</div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>{t.overall.cat1}</div>
                       <div className="mono" style={{ fontSize: 19, fontWeight: 700, color: "var(--emerald-text)", marginTop: 3 }}>
-                        {dataQualityPts} / 30 pts
+                        {dataQualityPts} / 30 {t.overall.pts}
                       </div>
                       <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
-                        10 pts each: Utility bills, production logs & precursor certificates.
+                        {t.overall.cat1Sub}
                       </div>
                     </div>
 
                     <div className="slider-box" style={{ marginBottom: 0 }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>2. EMISSION INTENSITY</div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>{t.overall.cat2}</div>
                       <div className="mono" style={{ fontSize: 19, fontWeight: 700, color: "var(--emerald-text)", marginTop: 3 }}>
-                        {intensityPts} / 30 pts
+                        {intensityPts} / 30 {t.overall.pts}
                       </div>
                       <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
-                        Fixed ratio: Actual SEE ({actualSeeVal}) vs. EU Default ({defaultSeeVal}).
+                        {t.overall.cat2Sub} ({actualSeeVal} vs {defaultSeeVal})
                       </div>
                     </div>
 
                     <div className="slider-box" style={{ marginBottom: 0 }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>3. DECARBONIZATION</div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>{t.overall.cat3}</div>
                       <div className="mono" style={{ fontSize: 19, fontWeight: 700, color: "var(--indigo-text)", marginTop: 3 }}>
-                        {progressPts} / 20 pts
+                        {progressPts} / 20 {t.overall.pts}
                       </div>
                       <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
-                        Scrap ({form.scrap_increase_pct}%), Coal→Gas ({form.coal_to_gas_pct}%), Solar ({form.solar_share_pct}%).
+                        {form.scrap_increase_pct}% · {form.coal_to_gas_pct}% · {form.solar_share_pct}%
                       </div>
                     </div>
 
                     <div className="slider-box" style={{ marginBottom: 0 }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>4. COMPLIANCE & AUDIT</div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>{t.overall.cat4}</div>
                       <div className="mono" style={{ fontSize: 19, fontWeight: 700, color: "var(--amber-text)", marginTop: 3 }}>
-                        {compliancePts} / 20 pts
+                        {compliancePts} / 20 {t.overall.pts}
                       </div>
                       <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 4 }}>
-                        Methodology plan (7), verifier sign-off (8), buyer 50t confirmation (5).
+                        {t.overall.cat4Sub}
                       </div>
                     </div>
                   </div>
 
                   <div className="report-box mono" style={{ marginBottom: 12 }}>
-                    <strong style={{ color: "var(--emerald-text)" }}>Fixed-Formula Score Reasons & Ways to Improve:</strong>
+                    <strong style={{ color: "var(--emerald-text)" }}>{t.overall.reasonsTitle}</strong>
                     {scoreImprovements.length > 0
                       ? scoreImprovements.map((tip, idx) => `\n${idx + 1}. ${tip}`).join("")
-                      : "\nAll fixed-formula readiness criteria are satisfied (100/100)."}
+                      : `\n${t.overall.allSatisfied}`}
                   </div>
 
                   <div className="note-box">
                     <div>
-                      • <strong>Green Lending Note:</strong> A better score may help get lower interest; the lender decides.
+                      • <strong>{t.overall.lendingNoteLabel}</strong> {t.overall.lendingNoteText}
                     </div>
                     <div style={{ marginTop: 4 }}>
-                      • <strong>Regulatory Note (India):</strong> Get legal advice on whether your score counts as an ESG rating that needs SEBI registration.
+                      • <strong>{t.overall.sebiNoteLabel}</strong> {t.overall.sebiNoteText}
                     </div>
                   </div>
                 </div>
@@ -1958,100 +2216,108 @@ ${
               <div className="card">
                 <div className="section-title" style={{ marginBottom: 6 }}>
                   <Calculator size={17} color="#059669" />
-                  <span>{t.sections.formulaTrail} — {result.factory_name}</span>
+                  <span>{t.sections.formulaTrail} — {countryName}</span>
                   <span className="pill pill-amber" style={{ marginLeft: "auto" }}>
-                    Reg. (EU) 2023/956 & Impl. Reg. 2025/2620
+                    {countryAuthority}
                   </span>
                 </div>
                 <p style={{ color: "var(--text-muted)", fontSize: 13, margin: 0 }}>
-                  Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
-                  Every figure on the <strong>Home</strong> tab and <strong>EU Buyer Report</strong> is deterministically derived below.
+                  {t.calc.intro}
                 </p>
               </div>
 
               <div className="main-grid">
                 <div className="card">
-                  <div className="section-title">1. Direct Fuel, Precursor & Electricity Emissions (tCO₂e)</div>
+                  <div className="section-title">{t.calc.sec1}</div>
 
                   <div className="report-box mono" style={{ marginBottom: 12 }}>
-                    <strong style={{ color: "var(--emerald-text)" }}>Step 1A — Direct Combustion CO₂ (IPCC Factors):</strong>
-                    {"\n"}Formula: (Eff_Coal × 2.42) + (Eff_Gas × 1.95) + (Diesel × 2.68)
-                    {"\n"}Values : ({effCoal.toFixed(1)}t × 2.42) + ({effGas.toFixed(1)}k m³ × 1.95) + ({form.diesel_kl} kL × 2.68)
-                    {"\n"}Result : <strong>{directFuelCo2.toFixed(2)} tCO₂e</strong>
+                    <strong style={{ color: "var(--emerald-text)" }}>{t.calc.step1a}</strong>
+                    {"\n"}({effCoal.toFixed(1)}t × 2.42) + ({effGas.toFixed(1)}k m³ × 1.95) + ({form.diesel_kl} kL × 2.68)
+                    {"\n"}= <strong>{directFuelCo2.toFixed(2)} tCO₂e</strong>
                   </div>
 
                   <div className="report-box mono" style={{ marginBottom: 12 }}>
-                    <strong style={{ color: "var(--emerald-text)" }}>Step 1B — Embedded Precursor CO₂:</strong>
-                    {"\n"}Formula: Precursor_Tonnes × Precursor_EF × (1 − 0.78 × Scrap_Increase%)
-                    {"\n"}Values : {form.precursor_tonnes}t × {pCfg.precursor_ef} tCO₂e/t × {scrapFactor.toFixed(3)}
-                    {"\n"}Result : <strong>{precursorCo2.toFixed(2)} tCO₂e</strong>
+                    <strong style={{ color: "var(--emerald-text)" }}>{t.calc.step1b}</strong>
+                    {"\n"}{form.precursor_tonnes}t × {pCfg.precursor_ef} tCO₂e/t × {scrapFactor.toFixed(3)}
+                    {"\n"}= <strong>{precursorCo2.toFixed(2)} tCO₂e</strong>
                   </div>
 
                   <div className="report-box mono" style={{ marginBottom: 0 }}>
-                    <strong style={{ color: "var(--indigo-text)" }}>Step 1C — Indirect Grid Electricity CO₂ (CEA 0.716 tCO₂e/MWh):</strong>
-                    {"\n"}Formula: Grid_MWh × (1 − Solar%) × 0.716
-                    {"\n"}Values : {form.electricity_mwh} MWh × {(1 - form.solar_share_pct / 100).toFixed(2)} × 0.716 ={" "}
+                    <strong style={{ color: "var(--indigo-text)" }}>{t.calc.step1c}</strong>
+                    {"\n"}{form.electricity_mwh} MWh × {(1 - form.solar_share_pct / 100).toFixed(2)} × 0.716 ={" "}
                     <strong>{indirectCo2.toFixed(2)} tCO₂e</strong>
-                    {"\n"}2026 CBAM Rule:{" "}
+                    {"\n"}{countryShort} Rule:{" "}
                     {result.indirect_emissions_counted
-                      ? "INCLUDED in CBAM SEE (Cement sector)"
-                      : "EXCLUDED from 2026 CBAM SEE (Iron/Steel & Aluminium)"}
+                      ? "INCLUDED in chargeable SEE scope"
+                      : "EXCLUDED from chargeable CBAM tax scope"}
                   </div>
                 </div>
 
                 <div className="card">
-                  <div className="section-title">2. Specific Embedded Emissions (SEE) & 2026 SEFA Benchmark</div>
+                  <div className="section-title">2. {countryShort} SEE, Benchmarks & Default Value</div>
 
                   <div className="report-box mono" style={{ marginBottom: 12 }}>
-                    <strong style={{ color: "var(--emerald-text)" }}>Step 2A — Unverified Actual SEE (per tonne output):</strong>
-                    {"\n"}Formula: (Direct_Fuel_CO₂ + Precursor_CO₂{result.indirect_emissions_counted ? " + Indirect_CO₂" : ""}) ÷ Total_Output
-                    {"\n"}Values : ({directFuelCo2.toFixed(2)} + {precursorCo2.toFixed(2)}
+                    <strong style={{ color: "var(--emerald-text)" }}>{t.calc.step2a}</strong>
+                    {"\n"}({directFuelCo2.toFixed(2)} + {precursorCo2.toFixed(2)}
                     {result.indirect_emissions_counted ? ` + ${indirectCo2.toFixed(2)}` : ""}) ÷ {form.total_production_tonnes}t
-                    {"\n"}Result : <strong>{result.intensity_per_tonne.actual_see} tCO₂e/t</strong>
+                    {"\n"}= <strong>{result.intensity_per_tonne.actual_see} tCO₂e/t</strong>
                   </div>
 
                   <div className="report-box mono" style={{ marginBottom: 12 }}>
-                    <strong style={{ color: "var(--indigo-text)" }}>Step 2B — 2026 Actual SEFA Free Allocation Deduction (Col. A):</strong>
-                    {"\n"}Formula: 0.975 × (Process_BM* + Precursor_Ratio × Precursor_BM*)
-                    {form.precursor_tonnes > 0
-                      ? `\nValues : 0.975 × (${pCfg.process_bm_col_a} + ${precursorRatio.toFixed(3)} × ${pCfg.precursor_bm_col_a})`
-                      : `\nValues : 0.975 × ${pCfg.eu_benchmark_col_b} (Integrated zero-precursor fallback)`}
-                    {"\n"}Result : <strong>{result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t</strong>
+                    <strong style={{ color: "var(--indigo-text)" }}>
+                      Step 2B — Free Allocation / Baseline Adjustment ({countryShort}):
+                    </strong>
+                    {countryCode === "UK"
+                      ? `\nUK CBAM Net Sector Rate (${formatMoney(unitPriceLocal, currSym)}/tCO₂e) already deducts UK ETS free allowances → SEFA deduction = 0.000`
+                      : `\nFactor (${country.cbamFactor}) × Benchmark = ${result.intensity_per_tonne.sefa_actual_col_a_2026} tCO₂e/t`}
                   </div>
 
                   <div className="report-box mono" style={{ marginBottom: 0 }}>
-                    <strong style={{ color: "var(--red-text)" }}>Step 2C — Marked-Up India Default Value (+10% 2026 Penalty):</strong>
-                    {"\n"}Formula: India_Default_Base × 1.10
-                    {"\n"}Values : {pCfg.india_default_base} tCO₂e/t × 1.10 ={" "}
-                    <strong>{result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t</strong>
-                    {"\n"}Col. B Default SEFA: 0.975 × {pCfg.eu_benchmark_col_b} ={" "}
-                    <strong>{result.intensity_per_tonne.sefa_default_col_b_2026} tCO₂e/t</strong>
+                    <strong style={{ color: "var(--red-text)" }}>
+                      Step 2C — {countryShort} Default Reference SEE:
+                    </strong>
+                    {countryCode === "UK"
+                      ? `\nHMRC Global Default for ${result.product} = ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t`
+                      : `\nIndia Base (${pCfg.india_default_base}) × ${country.defaultMarkup.toFixed(2)} (+${markupPct}% markup) = ${result.intensity_per_tonne.eu_default_with_10pct_markup} tCO₂e/t`}
                   </div>
                 </div>
               </div>
 
               <div className="card">
-                <div className="section-title">3. CBAM Certificates, EU Buyer Tax (€) & Penalty Savings (₹ Lakhs)</div>
+                <div className="section-title">
+                  3. {countryShort} Liability ({currCode}) & Penalty Savings (₹ Lakhs)
+                </div>
                 <div className="report-box mono" style={{ marginBottom: 0 }}>
-                  <strong style={{ color: "var(--amber-text)" }}>Step 3A — 50-Tonne Cumulative EU Importer Check:</strong>
-                  {"\n"}max(Buyer_Annual_Imports, This_Shipment) = max({form.eu_buyer_annual_cbam_tonnes}t, {form.export_tonnes}t) ={" "}
-                  <strong>{result.eu_buyer_annual_cbam_tonnes}t</strong> →{" "}
-                  {result.is_exempt_under_50t ? "≤ 50t (MAY BE EXEMPT)" : "> 50t (MANDATORY SURRENDER due 30 September 2027)"}
-                  {"\n\n"}
-                  <strong style={{ color: "var(--emerald-text)" }}>Step 3B — Actual Data Liability ({result.quarter} @ €{result.certificate_price_eur}/tCO₂e):</strong>
-                  {"\n"}Actual Certificates = max(0, {result.intensity_per_tonne.actual_see} − {result.intensity_per_tonne.sefa_actual_col_a_2026}) × {form.export_tonnes}t ={" "}
-                  <strong>{result.financial_impact.actual_certificates} certificates</strong>
-                  {"\n"}Est. Buyer Tax      = {result.financial_impact.actual_certificates} × €{result.certificate_price_eur} ={" "}
-                  <strong>€{result.financial_impact.actual_liability_eur.toLocaleString()}</strong>
-                  {"\n\n"}
-                  <strong style={{ color: "var(--red-text)" }}>Step 3C — Default-Value Liability & Net Penalty Saved:</strong>
-                  {"\n"}Default Certificates = max(0, {result.intensity_per_tonne.eu_default_with_10pct_markup} − {result.intensity_per_tonne.sefa_default_col_b_2026}) × {form.export_tonnes}t ={" "}
-                  <strong>{result.financial_impact.default_certificates} certificates</strong>
-                  {"\n"}Default Buyer Tax    = {result.financial_impact.default_certificates} × €{result.certificate_price_eur} ={" "}
-                  <strong>€{result.financial_impact.default_liability_eur.toLocaleString()}</strong>
-                  {"\n"}Net Penalty Saved    = €{result.financial_impact.default_liability_eur.toLocaleString()} − €{result.financial_impact.actual_liability_eur.toLocaleString()} ={" "}
+                  <strong style={{ color: "var(--amber-text)" }}>
+                    Step 3A — {country.thresholdTitle.en} Check:
+                  </strong>
+                  {"\n"}
+                  {countryCode === "UK"
+                    ? `Buyer 12-Month Import Value = £${Number(result.buyer_annual_value_gbp || form.buyer_annual_value_gbp).toLocaleString()} (Threshold: £50,000)`
+                    : `max(${form.eu_buyer_annual_cbam_tonnes}t, ${form.export_tonnes}t) = ${result.eu_buyer_annual_cbam_tonnes}t (Threshold: ${country.thresholdValue}t)`}
+                  {" → "}
                   <strong>
-                    €{result.financial_impact.net_savings_eur.toLocaleString()} (₹{result.financial_impact.net_savings_inr_lakhs} Lakhs @ ₹107.89/€)
+                    {result.is_exempt_under_50t
+                      ? country.exemptLabel[lang] || country.exemptLabel.en
+                      : country.mandatoryLabel[lang] || country.mandatoryLabel.en}
+                  </strong>
+                  {"\n\n"}
+                  <strong style={{ color: "var(--emerald-text)" }}>
+                    Step 3B — Actual Data Liability (@ {formatMoney(unitPriceLocal, currSym)}/tCO₂e):
+                  </strong>
+                  {"\n"}max(0, {result.intensity_per_tonne.actual_see} − {result.intensity_per_tonne.sefa_actual_col_a_2026}) × {form.export_tonnes}t ={" "}
+                  <strong>{result.financial_impact.actual_certificates} {result.jurisdiction?.instrument_label}</strong> →{" "}
+                  <strong>{formatMoney(actualCostLocal, currSym)}</strong>
+                  {"\n\n"}
+                  <strong style={{ color: "var(--red-text)" }}>
+                    Step 3C — Default Liability & Net Penalty Saved:
+                  </strong>
+                  {"\n"}max(0, {result.intensity_per_tonne.eu_default_with_10pct_markup} − {result.intensity_per_tonne.sefa_default_col_b_2026}) × {form.export_tonnes}t ={" "}
+                  <strong>{result.financial_impact.default_certificates} {result.jurisdiction?.instrument_label}</strong> →{" "}
+                  <strong>{formatMoney(defaultCostLocal, currSym)}</strong>
+                  {"\n"}{t.chart.savesPrefix}:{" "}
+                  <strong>
+                    {formatMoney(savingsLocal, currSym)} (₹{result.financial_impact.net_savings_inr_lakhs} L @ ₹{country.fxToInr}/{currCode})
                   </strong>
                 </div>
               </div>
@@ -2065,15 +2331,15 @@ ${
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                   <div className="section-title" style={{ marginBottom: 0 }}>
                     <Bot size={18} color="#4F46E5" />
-                    <span>{t.sections.aiAdvisorTitle} — {form.factory_name}</span>
-                    <span className="pill pill-indigo">{t.copilot.awareBadge}</span>
+                    <span>{t.sections.aiAdvisorTitle} — {countryName}</span>
+                    <span className="pill pill-indigo">{countryShort} · {currCode}</span>
                   </div>
                   <button className="btn btn-indigo btn-sm" onClick={() => setCopilotOpen(true)}>
                     <Sparkles size={14} /> {t.sections.openCopilotBtn}
                   </button>
                 </div>
                 <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 8, marginBottom: 0 }}>
-                  Recommendations below are grounded strictly in your live FastAPI calculation engine and Proof Vault checklist. All emissions calculations remain fixed-formula deterministic — AI is used only for guidance, anomaly flags, and outreach drafting.
+                  {t.aiAdvice.intro}
                 </p>
               </div>
 
@@ -2136,12 +2402,11 @@ ${
                   <FolderLock size={17} color="#059669" />
                   <span>{t.sections.proofVaultTitle}</span>
                   <span className="pill pill-amber" style={{ marginLeft: "auto" }}>
-                    {t.deadlineBadge}
+                    {countryShort}: {countryDeadline}
                   </span>
                 </div>
                 <p style={{ color: "var(--text-muted)", fontSize: 13, margin: 0 }}>
-                  Store electricity bills, fuel invoices, renewable energy certificates (I-REC / PPA), and precursor mill statements.
-                  AI reads uploaded files, <strong>requires your explicit confirmation</strong> before updating fixed-formula inputs, and records every change in the audit log.
+                  {t.vault.intro}
                 </p>
               </div>
 
@@ -2152,20 +2417,20 @@ ${
 
                 <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
                   <div className="field" style={{ minWidth: 250, marginBottom: 0 }}>
-                    <label>Evidence Document Category</label>
+                    <label>{t.vault.categoryLabel}</label>
                     <select
                       value={vaultCategory}
                       onChange={(e) => setVaultCategory(e.target.value)}
                     >
-                      <option value="Electricity Bill">Electricity Bill (Grid MWh)</option>
-                      <option value="Fuel Bill">Fuel Bill (Coal / Gas / Diesel)</option>
-                      <option value="Renewable Energy Certificate">Renewable Energy Certificate (PPA / I-REC)</option>
-                      <option value="Precursor Mill Certificate">Precursor Mill SEE Certificate</option>
+                      <option value="Electricity Bill">{t.vault.catElectricity}</option>
+                      <option value="Fuel Bill">{t.vault.catFuel}</option>
+                      <option value="Renewable Energy Certificate">{t.vault.catRec}</option>
+                      <option value="Precursor Mill Certificate">{t.vault.catPrecursor}</option>
                     </select>
                   </div>
 
                   <label className="btn btn-primary" style={{ cursor: "pointer" }}>
-                    <FileCheck2 size={15} /> Select Bill / Certificate (PDF / Image / CSV)
+                    <FileCheck2 size={15} /> {t.vault.selectFileBtn}
                     <input
                       type="file"
                       accept=".pdf,.png,.jpg,.jpeg,.csv"
@@ -2175,7 +2440,7 @@ ${
                   </label>
                   {vaultFileName && (
                     <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
-                      Selected: <strong>{vaultFileName}</strong>
+                      {t.vault.selectedLabel}: <strong>{vaultFileName}</strong>
                     </span>
                   )}
                 </div>
@@ -2192,16 +2457,15 @@ ${
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <Eye size={16} color="var(--amber-text)" />
-                      <strong style={{ color: "var(--text-main)" }}>
-                        AI Document Reader Staging — Human Confirmation Required
-                      </strong>
-                      <span className="pill pill-indigo">OCR Confidence: {pendingAiRead.confidence}</span>
+                      <strong style={{ color: "var(--text-main)" }}>{t.vault.stagingTitle}</strong>
+                      <span className="pill pill-indigo">
+                        {t.vault.ocrConfidence}: {pendingAiRead.confidence}
+                      </span>
                     </div>
                     <p style={{ fontSize: 12.5, color: "var(--text-secondary)", marginTop: 6 }}>
-                      File: <strong>{pendingAiRead.docName}</strong> ({pendingAiRead.issuer}) · Detected{" "}
+                      <strong>{pendingAiRead.docName}</strong> ({pendingAiRead.issuer}) ·{" "}
                       <strong>{pendingAiRead.label}</strong> ={" "}
-                      <span className="mono">{pendingAiRead.aiExtractedValue} {pendingAiRead.unit}</span>.
-                      Verify or adjust below before syncing to the fixed-formula calculator:
+                      <span className="mono">{pendingAiRead.aiExtractedValue} {pendingAiRead.unit}</span>
                     </p>
 
                     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
@@ -2221,10 +2485,10 @@ ${
                         {pendingAiRead.unit}
                       </span>
                       <button className="btn btn-primary btn-sm" onClick={confirmAiReading}>
-                        <CheckCircle2 size={14} /> Confirm & Sync Value
+                        <CheckCircle2 size={14} /> {t.vault.confirmSyncBtn}
                       </button>
                       <button className="btn btn-sm" onClick={() => setPendingAiRead(null)}>
-                        Discard
+                        {t.vault.discardBtn}
                       </button>
                     </div>
                   </div>
@@ -2238,9 +2502,9 @@ ${
                   </div>
                   <div className="filter-tabs">
                     {[
-                      { id: "all", label: "All Documents" },
-                      { id: "confirmed", label: "Verified Actuals" },
-                      { id: "pending", label: "Action Required" },
+                      { id: "all", label: t.vault.filterAll },
+                      { id: "confirmed", label: t.vault.filterConfirmed },
+                      { id: "pending", label: t.vault.filterPending },
                     ].map((f) => (
                       <button
                         key={f.id}
@@ -2257,13 +2521,13 @@ ${
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>ID</th>
-                        <th>Document & Category</th>
-                        <th>Issuer / Period</th>
-                        <th>Extracted Reading</th>
-                        <th>OCR</th>
-                        <th>Status</th>
-                        <th>Actions</th>
+                        <th>{t.vault.thId}</th>
+                        <th>{t.vault.thDoc}</th>
+                        <th>{t.vault.thIssuer}</th>
+                        <th>{t.vault.thReading}</th>
+                        <th>{t.vault.thOcr}</th>
+                        <th>{t.vault.thStatus}</th>
+                        <th>{t.vault.thActions}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2294,15 +2558,15 @@ ${
                                     type="text"
                                     value={editReason}
                                     onChange={(e) => setEditReason(e.target.value)}
-                                    placeholder="Edit reason"
+                                    placeholder={t.vault.editReasonPlaceholder}
                                     style={{ width: 160, padding: "5px 8px", border: "1px solid var(--border)", borderRadius: 6, background: "var(--bg-card)", color: "var(--text-main)" }}
                                   />
                                   <div style={{ display: "flex", gap: 6 }}>
                                     <button className="btn btn-primary btn-sm" onClick={() => saveVaultItemEdit(item)}>
-                                      Save
+                                      {t.vault.btnSave}
                                     </button>
                                     <button className="btn btn-sm" onClick={() => setEditingItemId(null)}>
-                                      Cancel
+                                      {t.vault.btnCancel}
                                     </button>
                                   </div>
                                 </div>
@@ -2313,18 +2577,18 @@ ${
                             <td className="mono">{item.aiConfidence}</td>
                             <td>
                               <span className={isConfirmed ? "pill pill-green" : "pill pill-amber"}>
-                                {isConfirmed ? "Verified" : "Pending"}
+                                {isConfirmed ? t.vault.statusVerified : t.vault.statusPending}
                               </span>
                             </td>
                             <td>
                               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                                 {!isConfirmed && (
                                   <button className="btn btn-primary btn-sm" onClick={() => confirmExistingItem(item)}>
-                                    Confirm
+                                    {t.vault.btnConfirm}
                                   </button>
                                 )}
                                 <button className="btn btn-sm" onClick={() => startEditingVaultItem(item)}>
-                                  <Edit3 size={13} /> Edit
+                                  <Edit3 size={13} /> {t.vault.btnEdit}
                                 </button>
                                 <button
                                   className="btn btn-indigo-soft btn-sm"
@@ -2334,7 +2598,7 @@ ${
                                     )
                                   }
                                 >
-                                  Audit
+                                  {t.vault.btnAudit}
                                 </button>
                               </div>
                             </td>
@@ -2351,7 +2615,7 @@ ${
                   <History size={17} color="#D97706" /> {t.sections.auditTrailTitle}
                 </div>
                 <p style={{ color: "var(--text-muted)", fontSize: 12.5, marginTop: -6, marginBottom: 12 }}>
-                  Every AI confirmation and manual correction is timestamped for accredited EU / ISO 14065 verifier review.
+                  {t.vault.auditTrailDesc}
                 </p>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -2359,7 +2623,7 @@ ${
                     <div key={index} className="report-box mono" style={{ marginBottom: 0, padding: "10px 14px" }}>
                       <strong style={{ color: "var(--indigo-text)" }}>[{log.timestamp}]</strong> {log.docId} ({log.docName}) —{" "}
                       <strong style={{ color: "var(--emerald-text)" }}>{log.action}</strong>
-                      {"\n"}Before: {log.oldVal} → After: <strong>{log.newVal}</strong> · By: {log.actor}
+                      {"\n"}{log.oldVal} → <strong>{log.newVal}</strong> · {log.actor}
                     </div>
                   ))}
                 </div>
@@ -2373,17 +2637,16 @@ ${
               <div className="card">
                 <div className="section-title" style={{ marginBottom: 6 }}>
                   <Landmark size={17} color="#059669" />
-                  <span>{t.sections.greenFinanceTitle}</span>
+                  <span>{t.sections.greenFinanceTitle} ({countryShort})</span>
                   <span
                     className={bankConsentGranted ? "pill pill-green" : "pill pill-red"}
                     style={{ marginLeft: "auto" }}
                   >
-                    {bankConsentGranted ? "Consent Active (Unlocked)" : "Locked — Consent Required"}
+                    {bankConsentGranted ? t.finance.unlockedBadge : t.finance.lockedBadge}
                   </span>
                 </div>
                 <p style={{ color: "var(--text-muted)", fontSize: 13, margin: 0 }}>
-                  Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
-                  Package your fixed-formula emissions, user-confirmed Proof Vault documents, and decarbonization roadmap for a bank or green lender — <strong>shared only when you grant explicit consent</strong>.
+                  {t.finance.intro}
                 </p>
               </div>
 
@@ -2394,17 +2657,17 @@ ${
                   </div>
 
                   <div className="field">
-                    <label>Recipient Bank / Green Finance Institution</label>
+                    <label>{t.finance.lenderLabel}</label>
                     <input value={lenderName} onChange={(e) => setLenderName(e.target.value)} />
                   </div>
 
                   <div className="field">
-                    <label>Decarbonization CapEx / Working Capital Purpose</label>
+                    <label>{t.finance.purposeLabel}</label>
                     <input value={facilityPurpose} onChange={(e) => setFacilityPurpose(e.target.value)} />
                   </div>
 
                   <div className="field">
-                    <label>Requested Green Loan / Facility Size (₹ Lakhs)</label>
+                    <label>{t.finance.capexLabel}</label>
                     <input
                       className="mono"
                       type="number"
@@ -2422,7 +2685,7 @@ ${
                         style={{ marginTop: 3 }}
                       />
                       <span>
-                        Include Optional Carbon Readiness Score (<strong className="mono">{totalReadinessScore}/100</strong>) in the bank report
+                        {t.finance.includeScoreLabel} (<strong className="mono">{totalReadinessScore}/100</strong>)
                       </span>
                     </label>
                   </div>
@@ -2443,10 +2706,7 @@ ${
                         style={{ marginTop: 3 }}
                       />
                       <span>
-                        <strong>Explicit Borrower Consent:</strong> I authorize CarbonSetu to generate and share{" "}
-                        <strong>{form.factory_name}</strong>&apos;s fixed-formula emissions summary,{" "}
-                        {confirmedProofs.length} confirmed Proof Vault records, and decarbonization plan with{" "}
-                        <strong>{lenderName}</strong>. I can revoke this consent at any time.
+                        <strong>{t.finance.consentLabel}</strong> {t.finance.consentBody}
                       </span>
                     </label>
                   </div>
@@ -2461,24 +2721,24 @@ ${
                         cursor: bankConsentGranted ? "pointer" : "not-allowed",
                       }}
                     >
-                      <Share2 size={15} /> Export & Log Consented Bank Report
+                      <Share2 size={15} /> {t.finance.exportBtn}
                     </button>
                     {bankConsentGranted && (
                       <button className="btn" onClick={() => setBankConsentGranted(false)}>
-                        Revoke Consent
+                        {t.finance.revokeBtn}
                       </button>
                     )}
                   </div>
 
                   <div className="note-box" style={{ marginTop: 14 }}>
                     <div>
-                      • <strong>Lender Discretion:</strong> A better score may help get lower interest; the lender decides.
+                      • <strong>{t.finance.lenderDiscretionLabel}</strong> {t.finance.lenderDiscretionText}
                     </div>
                     <div style={{ marginTop: 4 }}>
-                      • <strong>SEBI Regulatory Note:</strong> Get legal advice on whether your score counts as an ESG rating that needs SEBI registration.
+                      • <strong>{t.finance.sebiNoteLabel}</strong> {t.finance.sebiNoteText}
                     </div>
                     <div style={{ marginTop: 4 }}>
-                      • <strong>Statutory CBAM Timeline:</strong> EU importer&apos;s 2026 annual CBAM declaration deadline is <strong>30 September 2027</strong>.
+                      • <strong>{countryShort} {t.finance.timelineLabel}</strong> {countryDeadlineFull}
                     </div>
                   </div>
                 </div>
@@ -2496,32 +2756,32 @@ ${
                       }}
                     >
                       <div className="slider-box" style={{ marginBottom: 0 }}>
-                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>FIXED-FORMULA SEE</div>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>{t.finance.kpiSee}</div>
                         <div className="mono" style={{ fontSize: 17, fontWeight: 700, color: "var(--emerald-text)", marginTop: 3 }}>
                           {result.intensity_per_tonne.actual_see} tCO₂e/t
                         </div>
                         <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-                          Saves ₹{result.financial_impact.net_savings_inr_lakhs} L vs default
+                          {t.chart.savesPrefix} {formatMoney(savingsLocal, currSym)} (₹{result.financial_impact.net_savings_inr_lakhs} L)
                         </div>
                       </div>
 
                       <div className="slider-box" style={{ marginBottom: 0 }}>
-                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>CONFIRMED PROOFS</div>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>{t.finance.kpiProofs}</div>
                         <div className="mono" style={{ fontSize: 17, fontWeight: 700, color: "var(--indigo-text)", marginTop: 3 }}>
-                          {confirmedProofs.length} / {vaultItems.length} Docs
+                          {confirmedProofs.length} / {vaultItems.length} {t.finance.docsWord}
                         </div>
                         <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-                          User-verified bills & RECs
+                          {t.finance.verifiedBillsSub}
                         </div>
                       </div>
 
                       <div className="slider-box" style={{ marginBottom: 0 }}>
-                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>REDUCTION PLAN</div>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>{t.finance.kpiPlan}</div>
                         <div className="mono" style={{ fontSize: 15, fontWeight: 700, color: "var(--amber-text)", marginTop: 3 }}>
-                          {form.solar_share_pct}% Solar · {form.scrap_increase_pct}% Scrap
+                          {form.solar_share_pct}% · {form.scrap_increase_pct}% · {form.coal_to_gas_pct}%
                         </div>
                         <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-                          {form.coal_to_gas_pct}% Coal→Gas shift
+                          Solar · Scrap · Coal→Gas
                         </div>
                       </div>
                     </div>
@@ -2529,11 +2789,11 @@ ${
                     <div className="section-title" style={{ fontSize: 13.5, marginTop: 6 }}>
                       {bankConsentGranted ? (
                         <>
-                          <Unlock size={15} color="#059669" /> Unlocked Bank Report Preview
+                          <Unlock size={15} color="#059669" /> {t.finance.unlockedPreview}
                         </>
                       ) : (
                         <>
-                          <Lock size={15} color="#DC2626" /> Locked Bank Report Preview (Grant Consent to Unlock)
+                          <Lock size={15} color="#DC2626" /> {t.finance.lockedPreview}
                         </>
                       )}
                     </div>
@@ -2546,10 +2806,10 @@ ${
                       <div className="slider-box" style={{ marginBottom: 0, textAlign: "center", padding: "26px 16px" }}>
                         <Lock size={22} color="var(--red-text)" style={{ marginBottom: 8 }} />
                         <div style={{ fontSize: 13.5, color: "var(--text-main)", fontWeight: 600 }}>
-                          Bank Report Sharing Is Disabled Until You Grant Consent
+                          {t.finance.lockedTitle}
                         </div>
                         <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 4 }}>
-                          Tick the <strong>Explicit Borrower Consent</strong> box on the left to preview, export, or share your emissions, Proof Vault records, and reduction plan with <strong>{lenderName}</strong>.
+                          {t.finance.lockedDesc}
                         </div>
                       </div>
                     )}
@@ -2558,13 +2818,13 @@ ${
                   {bankShareLog.length > 0 && (
                     <div className="card">
                       <div className="section-title">
-                        <History size={17} color="#059669" /> Consented Bank Sharing Audit Log
+                        <History size={17} color="#059669" /> {t.finance.shareLogTitle}
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                         {bankShareLog.map((entry, idx) => (
                           <div key={idx} className="report-box mono" style={{ marginBottom: 0, padding: "10px 14px" }}>
-                            <strong style={{ color: "var(--emerald-text)" }}>[{entry.timestamp}]</strong> Shared with{" "}
-                            <strong>{entry.lender}</strong> · Proofs attached: {entry.proofCount} · Readiness Score Included:{" "}
+                            <strong style={{ color: "var(--emerald-text)" }}>[{entry.timestamp}]</strong>{" "}
+                            <strong>{entry.lender}</strong> · {entry.proofCount} {t.finance.docsWord} · Score:{" "}
                             {entry.includedScore}
                           </div>
                         ))}
@@ -2583,21 +2843,20 @@ ${
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                   <div className="section-title" style={{ marginBottom: 0 }}>
                     <Milestone size={18} color="#059669" />
-                    <span>{t.sections.journeyTitle} — {form.factory_name}</span>
+                    <span>{countryShort} · {t.sections.journeyTitle} — {form.factory_name}</span>
                   </div>
                   <span className="pill pill-green mono">
-                    {completedJourneyCount} of {journeySteps.length} Stages Complete ({journeyProgressPct}%)
+                    {completedJourneyCount} {t.journey.ofWord} {journeySteps.length} {t.journey.stagesComplete} ({journeyProgressPct}%)
                   </span>
                 </div>
 
                 <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 8 }}>
-                  Follow the 5-stage compliance workflow from understanding carbon accounting (measuring greenhouse gas emissions of an organisation or product) through reporting before the{" "}
-                  <strong style={{ color: "var(--text-main)" }}>30 September 2027</strong> deadline for your EU importer&apos;s 2026 declaration.
+                  {t.journey.intro} ({countryName}: <strong>{countryDeadline}</strong>)
                 </p>
 
                 <div style={{ marginTop: 12 }}>
                   <div className="bar-meta">
-                    <span>Overall CBAM Compliance & Decarbonization Progress</span>
+                    <span>{t.journey.progressLabel}</span>
                     <strong className="mono" style={{ color: "var(--emerald-text)" }}>
                       {journeyProgressPct}%
                     </strong>
@@ -2631,10 +2890,10 @@ ${
                     >
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                         <span className="mono" style={{ fontSize: 11.5, fontWeight: 700, color: step.completed ? "var(--emerald-text)" : "var(--text-muted)" }}>
-                          STAGE {step.stepNum} / 5
+                          {t.journey.stageWord} {step.stepNum} / 5
                         </span>
                         <span className={step.completed ? "pill pill-green" : "pill pill-amber"}>
-                          {step.completed ? "Done" : "Pending"}
+                          {step.completed ? t.journey.done : t.journey.pending}
                         </span>
                       </div>
 
@@ -2642,7 +2901,7 @@ ${
                       <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 3 }}>{step.subtitle}</div>
 
                       <div style={{ marginTop: 10, fontSize: 12, color: "var(--emerald-text)", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}>
-                        <span>View details</span>
+                        <span>{t.journey.viewDetails}</span>
                         <ArrowRight size={13} />
                       </div>
                     </div>
@@ -2655,7 +2914,7 @@ ${
                   <div className="section-title" style={{ marginBottom: 0 }}>
                     <BookOpen size={17} color="#059669" />
                     <span>
-                      Stage {currentStageObj.stepNum}: {currentStageObj.title} — {currentStageObj.subtitle}
+                      {t.journey.stageWord} {currentStageObj.stepNum}: {currentStageObj.title} — {currentStageObj.subtitle}
                     </span>
                   </div>
                   <span className={currentStageObj.completed ? "pill pill-green" : "pill pill-amber"}>
@@ -2668,7 +2927,9 @@ ${
                 </p>
 
                 <div className="report-box mono" style={{ marginTop: 10, marginBottom: 14 }}>
-                  <strong style={{ color: "var(--emerald-text)" }}>Live Plant Status for Stage {currentStageObj.stepNum}:</strong>
+                  <strong style={{ color: "var(--emerald-text)" }}>
+                    {t.journey.liveStatusFor} {currentStageObj.stepNum}:
+                  </strong>
                   {"\n"}
                   {currentStageObj.liveSnapshot}
                 </div>
@@ -2679,7 +2940,7 @@ ${
                   </button>
                   {currentStageObj.toggleComplete && (
                     <button className="btn" onClick={currentStageObj.toggleComplete}>
-                      {currentStageObj.completed ? "Mark Stage Incomplete" : "Mark Stage Complete"}
+                      {currentStageObj.completed ? t.journey.markIncomplete : t.journey.markComplete}
                     </button>
                   )}
                 </div>
@@ -2687,25 +2948,27 @@ ${
             </div>
           )}
 
-          {/* TAB 8: RULES */}
+          {/* TAB 8: RULES (COUNTRY-ADAPTIVE RULEBOOK) */}
           {activeTab === "rules" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <div className="card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                   <div className="section-title" style={{ marginBottom: 0 }}>
                     <Scale size={18} color="#059669" />
-                    <span>{t.sections.rulesTitle}</span>
+                    <span>{countryName} — {t.sections.rulesTitle}</span>
                   </div>
-                  <span className="pill pill-green">Last Checked: 12 December 2026</span>
+                  <span className={country.isModelingOnly ? "pill pill-indigo" : "pill pill-green"}>
+                    {countryStatusBadge}
+                  </span>
                 </div>
                 <p style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 8, marginBottom: 0 }}>
-                  All calculation formulas and compliance checks in CarbonSetu use fixed deterministic rules derived from official European Union legislation. No rule change takes effect until reviewed and approved by a human compliance officer.
+                  {t.rules.intro}
                 </p>
               </div>
 
               <div className="card">
                 <div className="section-title">
-                  <CheckCircle2 size={17} color="#059669" /> {t.sections.activeRulesTitle} ({filteredRules.length})
+                  <CheckCircle2 size={17} color="#059669" /> {countryName} ({filteredRules.length})
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -2716,13 +2979,15 @@ ${
                           <span className="mono" style={{ fontSize: 12, color: "var(--indigo-text)", fontWeight: 700 }}>
                             {r.id}
                           </span>
-                          <strong style={{ fontSize: 13.8, color: "var(--text-main)" }}>{r.topic}</strong>
+                          <strong style={{ fontSize: 13.8, color: "var(--text-main)" }}>
+                            {r.topicText}
+                          </strong>
                         </div>
-                        <span className="pill pill-green">{r.approvalStatus}</span>
+                        <span className="pill pill-green">{t.rules.approved}</span>
                       </div>
 
                       <p style={{ fontSize: 12.8, color: "var(--text-secondary)", marginTop: 6, lineHeight: 1.55 }}>
-                        {r.currentRule}
+                        {r.ruleText}
                       </p>
 
                       <div
@@ -2738,7 +3003,7 @@ ${
                         }}
                       >
                         <span>
-                          <strong>Official Source:</strong>{" "}
+                          <strong>{t.rules.officialSource}:</strong>{" "}
                           <a
                             href={r.sourceUrl}
                             target="_blank"
@@ -2749,10 +3014,10 @@ ${
                           </a>
                         </span>
                         <span>
-                          <strong>Last Checked:</strong> {r.lastChecked}
+                          <strong>{t.rules.lastChecked}:</strong> {r.lastChecked}
                         </span>
                         <span>
-                          <strong>Governance:</strong> {r.approvedBy}
+                          <strong>{t.rules.governance}:</strong> {r.approvedBy}
                         </span>
                       </div>
                     </div>
@@ -2763,30 +3028,30 @@ ${
               <div className="main-grid">
                 <div className="card">
                   <div className="section-title">
-                    <RefreshCw size={17} color="#D97706" /> {t.sections.humanApprovalTitle}
+                    <RefreshCw size={17} color="#D97706" /> {t.sections.humanApprovalTitle} ({countryShort})
                   </div>
                   <p style={{ color: "var(--text-muted)", fontSize: 12.5, marginTop: -6, marginBottom: 12 }}>
-                    When the European Commission publishes a quarterly certificate price or benchmark revision, a human compliance officer must verify the official source and sign off before updating the rulebook.
+                    {t.rules.humanGateDesc}
                   </p>
 
                   <div className="field">
-                    <label>Rule ID to Update</label>
+                    <label>{t.rules.ruleIdLabel}</label>
                     <select
                       value={pendingRuleChange.targetRuleId}
                       onChange={(e) =>
                         setPendingRuleChange((prev) => ({ ...prev, targetRuleId: e.target.value }))
                       }
                     >
-                      {rulesList.map((r) => (
+                      {activeCountryRules.map((r) => (
                         <option key={r.id} value={r.id}>
-                          {r.id} — {r.topic}
+                          {r.id} — {r.topicText}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className="field">
-                    <label>Proposed Regulatory Update Text</label>
+                    <label>{t.rules.proposedTextLabel}</label>
                     <input
                       value={pendingRuleChange.proposedText}
                       onChange={(e) =>
@@ -2797,7 +3062,7 @@ ${
 
                   <div className="two-col">
                     <div className="field">
-                      <label>Official Source Citation</label>
+                      <label>{t.rules.sourceCitationLabel}</label>
                       <input
                         value={pendingRuleChange.officialSource}
                         onChange={(e) =>
@@ -2806,7 +3071,7 @@ ${
                       />
                     </div>
                     <div className="field">
-                      <label>Last-Checked Date</label>
+                      <label>{t.rules.checkedDateLabel}</label>
                       <input
                         type="date"
                         value={pendingRuleChange.checkedDate}
@@ -2818,9 +3083,9 @@ ${
                   </div>
 
                   <div className="field">
-                    <label>Human Approver Name & Role (Required to Approve)</label>
+                    <label>{t.rules.approverLabel}</label>
                     <input
-                      placeholder="e.g., Sneha Bhosale — Export Compliance Lead"
+                      placeholder={t.rules.approverPlaceholder}
                       value={pendingRuleChange.approverName}
                       onChange={(e) =>
                         setPendingRuleChange((prev) => ({ ...prev, approverName: e.target.value }))
@@ -2837,19 +3102,19 @@ ${
                       cursor: pendingRuleChange.approverName.trim() ? "pointer" : "not-allowed",
                     }}
                   >
-                    <UserCheck size={15} /> Approve & Publish Rule Update
+                    <UserCheck size={15} /> {t.rules.approveBtn}
                   </button>
                 </div>
 
                 <div className="card">
                   <div className="section-title">
-                    <History size={17} color="#059669" /> Human Rule-Approval Log & Platform Guardrails
+                    <History size={17} color="#059669" /> {t.rules.approvalLogTitle}
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}>
                     {ruleApprovalLog.map((entry, idx) => (
                       <div key={idx} className="report-box mono" style={{ marginBottom: 0, padding: "10px 14px" }}>
-                        <strong style={{ color: "var(--emerald-text)" }}>[{entry.timestamp}]</strong> {entry.ruleId} — Approved by{" "}
+                        <strong style={{ color: "var(--emerald-text)" }}>[{entry.timestamp}]</strong> {entry.ruleId} —{" "}
                         <strong>{entry.approvedBy}</strong>
                         {"\n"}
                         {entry.summary}
@@ -2859,16 +3124,16 @@ ${
 
                   <div className="note-box">
                     <div>
-                      • <strong>Carbon Accounting Definition:</strong> Carbon accounting is measuring greenhouse gas emissions of an organisation or product.
+                      • <strong>{t.rules.defLabel}</strong> {t.rules.defText}
                     </div>
                     <div style={{ marginTop: 4 }}>
-                      • <strong>Fixed Formulas Only:</strong> All emissions, SEFA benchmarks, and scores are computed with fixed formulas — never generative AI.
+                      • <strong>{t.rules.fixedLabel}</strong> {t.rules.fixedText}
                     </div>
                     <div style={{ marginTop: 4 }}>
-                      • <strong>Key Statutory Deadline:</strong> <strong>30 September 2027</strong> for the EU importer&apos;s 2026 annual CBAM declaration.
+                      • <strong>{countryShort} {t.rules.deadlineLabel}</strong> {countryDeadlineFull}
                     </div>
                     <div style={{ marginTop: 4 }}>
-                      • <strong>Green Lending & SEBI Disclosures:</strong> A better score may help get lower interest; the lender decides. Get legal advice on whether your score counts as an ESG rating that needs SEBI registration.
+                      • <strong>{t.rules.disclosuresLabel}</strong> {t.rules.disclosuresText}
                     </div>
                   </div>
                 </div>
@@ -2886,6 +3151,8 @@ ${
         onSendMessage={sendCopilotMessage}
         factoryName={form.factory_name}
         t={t}
+        country={country}
+        lang={lang}
       />
     </div>
   );

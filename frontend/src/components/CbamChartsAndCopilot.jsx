@@ -18,21 +18,35 @@ import {
   BarChart3,
   ArrowUpRight,
 } from "lucide-react";
+import { formatMoney } from "../jurisdictions";
 
-export function generateCopilotReply(prompt, { form, result, docs, vaultItems, lang = "en" }) {
+export function generateCopilotReply(
+  prompt,
+  { form, result, docs, vaultItems, lang = "en", country }
+) {
   const q = prompt.toLowerCase();
   const factory = result?.factory_name || form.factory_name;
   const product = result?.product || form.product_code;
+  const code = country?.code || result?.country_code || "EU";
+  const countryName = country?.name?.[lang] || country?.name?.en || "European Union (EU CBAM)";
+  const shortName = country?.shortName?.[lang] || country?.shortName?.en || "EU";
+  const deadline = country?.deadline?.[lang] || country?.deadline?.en || "30 Sept 2027";
+  const authority = country?.authority?.[lang] || country?.authority?.en || "European Commission";
+  const sym = result?.jurisdiction?.currency_symbol || country?.currencySymbol || "€";
+  const unitPrice = result?.jurisdiction?.unit_price_local ?? result?.certificate_price_eur ?? 82.32;
+  const markupPct = result?.jurisdiction?.default_markup_pct ?? Math.round(((country?.defaultMarkup || 1.1) - 1) * 100);
+
   const actualSee = result?.intensity_per_tonne?.actual_see ?? 0;
   const directSee = result?.intensity_per_tonne?.direct_see ?? 0;
   const indirectSee = result?.intensity_per_tonne?.indirect_see ?? 0;
   const defaultSee = result?.intensity_per_tonne?.eu_default_with_10pct_markup ?? 0;
   const sefaA = result?.intensity_per_tonne?.sefa_actual_col_a_2026 ?? 0;
-  const actualEur = result?.financial_impact?.actual_liability_eur ?? 0;
-  const defaultEur = result?.financial_impact?.default_liability_eur ?? 0;
-  const savingsEur = result?.financial_impact?.net_savings_eur ?? 0;
+  const actualCost = result?.financial_impact?.actual_liability_local ?? result?.financial_impact?.actual_liability_eur ?? 0;
+  const defaultCost = result?.financial_impact?.default_liability_local ?? result?.financial_impact?.default_liability_eur ?? 0;
+  const savingsLocal = result?.financial_impact?.net_savings_local ?? result?.financial_impact?.net_savings_eur ?? 0;
   const savingsInr = result?.financial_impact?.net_savings_inr_lakhs ?? 0;
   const buyerAnnual = result?.eu_buyer_annual_cbam_tonnes ?? form.eu_buyer_annual_cbam_tonnes;
+  const buyerValueGbp = result?.buyer_annual_value_gbp ?? form.buyer_annual_value_gbp ?? 0;
   const isExempt = result?.is_exempt_under_50t;
   const pendingVault = vaultItems.filter((v) => v.status !== "Confirmed by User");
 
@@ -47,6 +61,7 @@ export function generateCopilotReply(prompt, { form, result, docs, vaultItems, l
 
   const isThreshold =
     q.includes("50t") ||
+    q.includes("50,000") ||
     q.includes("threshold") ||
     q.includes("exempt") ||
     q.includes("scope") ||
@@ -79,110 +94,219 @@ export function generateCopilotReply(prompt, { form, result, docs, vaultItems, l
 
   if (isEmail) {
     if (lang === "hi") {
-      return `सप्लायर डेटा अनुरोध ईमेल ड्राफ्ट — ${factory}\n\nविषय: EU CBAM प्रीकर्सर SEE डेटा अनुरोध (${form.quarter.replace("_", " ")})\n\nप्रिय प्रीकर्सर मिल अनुपालन टीम,\n\nहमने EU को ${product} निर्यात के लिए आपसे ${form.precursor_tonnes} टन प्रीकर्सर सामग्री खरीदी है। EU नियम 2023/956 के तहत सत्यापित SEE डेटा न मिलने पर +10% डिफ़ॉल्ट जुर्माना लागू होता है।\n\nकृपया 28 फ़रवरी 2027 से पहले अपना प्रत्यक्ष SEE (tCO2e/t) प्रमाणपत्र साझा करें ताकि 30 सितंबर 2027 की अंतिम तिथि से पहले ऑडिट पूरा हो सके।\n\nसादर,\nनिर्यात अनुपालन डेस्क | ${factory}`;
+      return `सप्लायर डेटा अनुरोध ईमेल ड्राफ्ट (${countryName}) — ${factory}\n\nविषय: ${shortName} CBAM प्रीकर्सर SEE डेटा अनुरोध (${form.quarter.replace("_", " ")})\n\nप्रिय प्रीकर्सर मिल अनुपालन टीम,\n\nहमने ${shortName} को ${product} निर्यात के लिए आपसे ${form.precursor_tonnes} टन प्रीकर्सर सामग्री खरीदी है। ${authority} के नियमों के तहत सत्यापित SEE डेटा न मिलने पर डिफ़ॉल्ट मान (${defaultSee} tCO2e/t) लागू होता है।\n\nकृपया अपना सत्यापित प्रत्यक्ष SEE (tCO2e/t) प्रमाणपत्र साझा करें ताकि ${deadline} की अंतिम तिथि से पहले ऑडिट पूरा किया जा सके।\n\nसादर,\nनिर्यात अनुपालन डेस्क | ${factory}`;
     }
     if (lang === "mr") {
-      return `पुरवठादार डेटा विनंती ईमेल मसुदा — ${factory}\n\nविषय: EU CBAM प्रीकर्सर SEE डेटा विनंती (${form.quarter.replace("_", " ")})\n\nप्रिय प्रीकर्सर मिल अनुपालन टीम,\n\nEU कडे ${product} निर्यातीसाठी आम्ही तुमच्याकडून ${form.precursor_tonnes} टन प्रीकर्सर साहित्य खरेदी केले आहे. EU नियम 2023/956 अंतर्गत सत्यापित SEE डेटा नसल्यास +10% डीफॉल्ट दंड लागू होतो.\n\nकृपया 28 फेब्रुवारी 2027 पूर्वी तुमचे थेट SEE (tCO2e/t) प्रमाणपत्र पाठवा, ज्यामुळे 30 सप्टेंबर 2027 च्या अंतिम मुदतीपूर्वी ऑडिट पूर्ण करता येईल.\n\nआपला नम्र,\nनिर्यात अनुपालन कक्ष | ${factory}`;
+      return `पुरवठादार डेटा विनंती ईमेल मसुदा (${countryName}) — ${factory}\n\nविषय: ${shortName} CBAM प्रीकर्सर SEE डेटा विनंती (${form.quarter.replace("_", " ")})\n\nप्रिय प्रीकर्सर मिल अनुपालन टीम,\n\n${shortName} कडे ${product} निर्यातीसाठी आम्ही तुमच्याकडून ${form.precursor_tonnes} टन प्रीकर्सर साहित्य खरेदी केले आहे. ${authority} च्या नियमांनुसार सत्यापित SEE डेटा नसल्यास डीफॉल्ट दर (${defaultSee} tCO2e/t) लागू होतो.\n\nकृपया तुमचे सत्यापित थेट SEE (tCO2e/t) प्रमाणपत्र पाठवा, ज्यामुळे ${deadline} च्या अंतिम मुदतीपूर्वी ऑडिट पूर्ण करता येईल.\n\nआपला नम्र,\nनिर्यात अनुपालन कक्ष | ${factory}`;
     }
-    return `Draft Supplier Data Request — ${factory}\n\nSubject: Urgent EU CBAM Precursor SEE Data Request (${form.quarter.replace("_", " ")})\n\nDear Precursor Mill Compliance Team,\n\nWe purchased ${form.precursor_tonnes} tonnes of upstream precursor material from your facility for our ${product} exports to the EU. Under Regulation (EU) 2023/956 and Implementing Regulation (EU) 2025/2620, missing verified precursor SEE forces EU default factors with a +10% 2026 penalty mark-up.\n\nPlease share your installation-specific direct SEE (tCO2e/t) and monitoring boundary summary before 28 Feb 2027 so our accredited verifier can sign off ahead of the 30 September 2027 EU importer filing deadline.\n\nRegards,\nExport Compliance Desk | ${factory}`;
+    return `Draft Supplier Data Request (${countryName}) — ${factory}\n\nSubject: Urgent ${shortName} CBAM Precursor SEE Data Request (${form.quarter.replace("_", " ")})\n\nDear Precursor Mill Compliance Team,\n\nWe purchased ${form.precursor_tonnes} tonnes of upstream precursor material from your facility for our ${product} exports to ${shortName}. Under ${authority}, missing verified precursor SEE forces default values (${defaultSee} tCO2e/t${markupPct > 0 ? `, including +${markupPct}% markup` : ""}).\n\nPlease share your installation-specific direct SEE (tCO2e/t) and monitoring boundary summary so our accredited verifier can sign off ahead of the ${deadline} filing deadline.\n\nRegards,\nExport Compliance Desk | ${factory}`;
   }
 
   if (isThreshold) {
+    const isUk = code === "UK";
     if (lang === "hi") {
-      return `50-टन सीमा और दायरा ऑडिट — ${product}\n\n• EU खरीदार वार्षिक कुल आयात: ${buyerAnnual} टन/वर्ष (यह शिपमेंट: ${form.export_tonnes} टन)\n• निर्णय: ${
+      return `सीमा और दायरा ऑडिट (${countryName}) — ${product}\n\n• ${
+        isUk
+          ? `UK खरीदार 12-माह CBAM आयात मूल्य: £${Number(buyerValueGbp).toLocaleString()} (सीमा: £50,000)`
+          : `खरीदार वार्षिक कुल CBAM आयात: ${buyerAnnual} टन/वर्ष (यह शिपमेंट: ${form.export_tonnes} टन)`
+      }\n• निर्णय: ${
         isExempt
-          ? "छूट संभव (≤ 50 टन/वर्ष, Reg. (EU) 2025/2083 अनुच्छेद 2a)"
-          : "अनिवार्य घोषणा (> 50 टन/वर्ष — 2026 वार्षिक घोषणा की अंतिम तिथि 30 सितंबर 2027)"
-      }\n• 2026 दायरा: ${
+          ? country?.exemptLabel?.hi || "छूट संभव"
+          : `${country?.mandatoryLabel?.hi || "अनिवार्य घोषणा"} (अंतिम तिथि: ${deadline})`
+      }\n• उत्सर्जन दायरा: ${
         result?.indirect_emissions_counted
           ? `प्रत्यक्ष (${directSee}) + अप्रत्यक्ष बिजली (${indirectSee}) दोनों शामिल हैं।`
-          : `केवल प्रत्यक्ष + प्रीकर्सर (${directSee} tCO2e/t)। धातु क्षेत्र के लिए अप्रत्यक्ष बिजली (${indirectSee}) 2026 CBAM कर से बाहर है।`
+          : `केवल प्रत्यक्ष + प्रीकर्सर (${directSee} tCO2e/t)। अप्रत्यक्ष बिजली (${indirectSee}) इस देश के कर दायरे से बाहर है।`
       }`;
     }
     if (lang === "mr") {
-      return `50-टन मर्यादा आणि व्याप्ती तपासणी — ${product}\n\n• EU खरेदीदार वार्षिक एकूण आयात: ${buyerAnnual} टन/वर्ष (हे शिपमेंट: ${form.export_tonnes} टन)\n• निष्कर्ष: ${
+      return `मर्यादा आणि व्याप्ती तपासणी (${countryName}) — ${product}\n\n• ${
+        isUk
+          ? `UK खरेदीदार 12-महिने CBAM आयात मूल्य: £${Number(buyerValueGbp).toLocaleString()} (मर्यादा: £50,000)`
+          : `खरेदीदार वार्षिक एकूण CBAM आयात: ${buyerAnnual} टन/वर्ष (हे शिपमेंट: ${form.export_tonnes} टन)`
+      }\n• निष्कर्ष: ${
         isExempt
-          ? "सवलत शक्य (≤ 50 टन/वर्ष, Reg. (EU) 2025/2083 कलम 2a)"
-          : "अनिवार्य घोषणा (> 50 टन/वर्ष — 2026 वार्षिक घोषणेची अंतिम मुदत 30 सप्टेंबर 2027)"
-      }\n• 2026 व्याप्ती: ${
+          ? country?.exemptLabel?.mr || "सवलत शक्य"
+          : `${country?.mandatoryLabel?.mr || "अनिवार्य घोषणा"} (अंतिम मुदत: ${deadline})`
+      }\n• उत्सर्जन व्याप्ती: ${
         result?.indirect_emissions_counted
           ? `थेट (${directSee}) + अप्रत्यक्ष वीज (${indirectSee}) दोन्ही समाविष्ट आहेत.`
-          : `फक्त थेट + प्रीकर्सर (${directSee} tCO2e/t). धातू क्षेत्रासाठी अप्रत्यक्ष वीज (${indirectSee}) 2026 CBAM करातून वगळली आहे.`
+          : `फक्त थेट + प्रीकर्सर (${directSee} tCO2e/t). अप्रत्यक्ष वीज (${indirectSee}) या देशाच्या कर व्याप्तीतून वगळली आहे.`
       }`;
     }
-    return `50-Tonne De Minimis & Scope Audit — ${product}\n\n• EU Buyer Cumulative Annual Volume: ${buyerAnnual} t/yr (This shipment: ${form.export_tonnes} t)\n• Threshold Verdict: ${
+    return `Threshold & Scope Audit (${countryName}) — ${product}\n\n• ${
+      isUk
+        ? `UK Buyer 12-Month CBAM Value: £${Number(buyerValueGbp).toLocaleString()} (HMRC £50,000 value-based threshold)`
+        : `Buyer Cumulative Annual Volume: ${buyerAnnual} t/yr (This shipment: ${form.export_tonnes} t)`
+    }\n• Verdict: ${
       isExempt
-        ? "MAY BE EXEMPT (<= 50 t/yr cumulative across all Annex I CBAM goods per Reg. (EU) 2025/2083 Art. 2a)."
-        : "MANDATORY SURRENDER (> 50 t/yr — EU importer must file the 2026 annual declaration by 30 September 2027)."
-    }\n• 2026 Emissions Scope: ${
+        ? country?.exemptLabel?.en || "MAY BE EXEMPT"
+        : `${country?.mandatoryLabel?.en || "MANDATORY"} — Filing deadline: ${deadline}`
+    }\n• Emissions Scope: ${
       result?.indirect_emissions_counted
-        ? `Direct (${directSee} tCO2e/t) + Indirect Electricity (${indirectSee} tCO2e/t) are BOTH counted for ${result?.sector}.`
-        : `Direct + Precursor only (${directSee} tCO2e/t). Indirect electricity (${indirectSee} tCO2e/t) is excluded from 2026 CBAM tax for ${result?.sector || "Metals"}, though solar cuts plant Scope 2 CO2.`
+        ? `Direct (${directSee} tCO2e/t) + Indirect Electricity (${indirectSee} tCO2e/t) are BOTH counted.`
+        : `Direct + Precursor only (${directSee} tCO2e/t). Indirect electricity (${indirectSee} tCO2e/t) is excluded from ${shortName} CBAM tax scope, though solar cuts plant Scope 2 CO2.`
     }`;
   }
 
   if (isSavings) {
+    const rateNote =
+      code === "UK"
+        ? `HMRC Net Sector Rate: ${formatMoney(unitPrice, sym)}/tCO2e (already nets UK ETS free allocation)`
+        : `Carbon Price: ${formatMoney(unitPrice, sym)}/tCO2e · Free Allocation Deduction (SEFA): ${sefaA} tCO2e/t`;
     if (lang === "hi") {
-      return `लाइव CBAM कर और बचत ऑडिट (${form.quarter.replace("_", " ")})\n\n• वास्तविक SEE (असत्यापित): ${actualSee} tCO2e/t बनाम EU डिफ़ॉल्ट (+10%): ${defaultSee} tCO2e/t\n• 2026 कॉलम A SEFA कटौती: ${sefaA} tCO2e/t\n• वास्तविक डेटा पर कर: €${actualEur.toLocaleString()}\n• डिफ़ॉल्ट दर पर कर: €${defaultEur.toLocaleString()}\n• कुल अनुमानित बचत: €${savingsEur.toLocaleString()} (₹${savingsInr} लाख)\n\nसुझाव: रीसाइकल स्क्रैप बढ़ाने या कोयले से प्राकृतिक गैस पर जाने से CBAM प्रमाणपत्र लागत तुरंत घटती है।`;
+      return `लाइव ${shortName} CBAM कर और बचत ऑडिट\n\n• वास्तविक SEE: ${actualSee} tCO2e/t बनाम डिफ़ॉल्ट: ${defaultSee} tCO2e/t\n• ${rateNote}\n• वास्तविक डेटा पर कर: ${formatMoney(actualCost, sym)}\n• डिफ़ॉल्ट दर पर कर: ${formatMoney(defaultCost, sym)}\n• अनुमानित बचत: ${formatMoney(savingsLocal, sym)} (₹${savingsInr} लाख)\n\n${
+        country?.isModelingOnly
+          ? "नोट: यह प्रस्तावित/पायलट ढाँचे का योजना अनुमान है।"
+          : "सुझाव: रीसाइकल स्क्रैप बढ़ाने या कोयले से प्राकृतिक गैस पर जाने से प्रत्यक्ष CBAM कर तुरंत घटता है।"
+      }`;
     }
     if (lang === "mr") {
-      return `थेट CBAM कर आणि बचत ऑडिट (${form.quarter.replace("_", " ")})\n\n• प्रत्यक्ष SEE (असत्यापित): ${actualSee} tCO2e/t विरुद्ध EU डीफॉल्ट (+10%): ${defaultSee} tCO2e/t\n• 2026 कॉलम A SEFA सवलत: ${sefaA} tCO2e/t\n• प्रत्यक्ष डेटावर कर: €${actualEur.toLocaleString()}\n• डीफॉल्ट दरावर कर: €${defaultEur.toLocaleString()}\n• एकूण अंदाजित बचत: €${savingsEur.toLocaleString()} (₹${savingsInr} लाख)\n\nशिफारस: स्क्रॅप वापर वाढवल्यास किंवा कोळशाऐवजी नैसर्गिक वायू वापरल्यास CBAM कर लगेच कमी होतो.`;
+      return `थेट ${shortName} CBAM कर आणि बचत ऑडिट\n\n• प्रत्यक्ष SEE: ${actualSee} tCO2e/t विरुद्ध डीफॉल्ट: ${defaultSee} tCO2e/t\n• ${rateNote}\n• प्रत्यक्ष डेटावर कर: ${formatMoney(actualCost, sym)}\n• डीफॉल्ट दरावर कर: ${formatMoney(defaultCost, sym)}\n• अंदाजित बचत: ${formatMoney(savingsLocal, sym)} (₹${savingsInr} लाख)\n\n${
+        country?.isModelingOnly
+          ? "नोंद: हा प्रस्तावित/पायलट आराखड्याचा नियोजन अंदाज आहे."
+          : "शिफारस: स्क्रॅप वापर वाढवल्यास किंवा कोळशाऐवजी नैसर्गिक वायू वापरल्यास थेट CBAM कर लगेच कमी होतो."
+      }`;
     }
-    return `Live CBAM Liability & Savings Audit (${form.quarter.replace("_", " ")})\n\n• Unverified Actual SEE: ${actualSee} tCO2e/t vs. EU Default (+10%): ${defaultSee} tCO2e/t\n• 2026 Col. A SEFA Deduction: ${sefaA} tCO2e/t (97.5% CBAM factor)\n• Est. EU Buyer Tax (Actual): EUR ${actualEur.toLocaleString()}\n• Est. EU Buyer Tax (Default): EUR ${defaultEur.toLocaleString()}\n• Penalty Avoided: EUR ${savingsEur.toLocaleString()} (INR ${savingsInr} Lakhs)\n\nNext best reduction lever: Increasing recycled scrap share or shifting kiln coal to natural gas lowers direct CBAM certificates immediately.`;
+    return `Live ${shortName} CBAM Liability & Savings Audit\n\n• Actual SEE: ${actualSee} tCO2e/t vs. Default: ${defaultSee} tCO2e/t\n• ${rateNote}\n• Est. Buyer Tax (Actual Data): ${formatMoney(actualCost, sym)}\n• Est. Buyer Tax (Default): ${formatMoney(defaultCost, sym)}\n• Penalty Avoided: ${formatMoney(savingsLocal, sym)} (INR ${savingsInr} Lakhs)\n\n${
+      country?.isModelingOnly
+        ? "Note: This jurisdiction is currently in proposed/pilot status; figures are deterministic planning estimates."
+        : "Next best lever: Increasing recycled scrap share or shifting kiln coal to natural gas lowers direct CBAM liability immediately."
+    }`;
   }
 
   if (isAudit) {
     const gaps = [];
-    if (!docs.utility_bills) gaps.push("Upload & confirm monthly fuel/electricity utility bills");
-    if (!docs.production_logs) gaps.push("Attach production output ledger");
-    if (form.precursor_tonnes > 0 && !docs.precursor_mill_certs)
-      gaps.push(`Collect precursor SEE certificates for ${form.precursor_tonnes}t bought inputs`);
-    if (!docs.monitoring_methodology) gaps.push("Finalize EU CBAM Monitoring Methodology Plan (Impl. Reg. 2025/2620)");
-    if (!isExempt && !docs.accredited_verifier_signoff)
-      gaps.push("Schedule accredited EU / ISO 14065 verifier physical site inspection before 30 Jun 2027");
-    if (pendingVault.length > 0)
-      gaps.push(`Confirm ${pendingVault.length} pending AI reading(s) in Proof Vault (${pendingVault[0].docName})`);
+    if (!docs.utility_bills) {
+      gaps.push(
+        lang === "hi"
+          ? "मासिक ईंधन और बिजली बिल अपलोड व पुष्ट करें"
+          : lang === "mr"
+          ? "मासिक इंधन व वीज बिले अपलोड आणि पुष्ट करा"
+          : "Upload & confirm monthly fuel/electricity utility bills"
+      );
+    }
+    if (!docs.production_logs) {
+      gaps.push(
+        lang === "hi"
+          ? "उत्पादन आउटपुट लेजर संलग्न करें"
+          : lang === "mr"
+          ? "उत्पादन आउटपुट लेजर जोडा"
+          : "Attach production output ledger"
+      );
+    }
+    if (form.precursor_tonnes > 0 && !docs.precursor_mill_certs) {
+      gaps.push(
+        lang === "hi"
+          ? `${form.precursor_tonnes} टन प्रीकर्सर के लिए सप्लायर SEE प्रमाणपत्र एकत्र करें`
+          : lang === "mr"
+          ? `${form.precursor_tonnes} टन प्रीकर्सरसाठी पुरवठादार SEE प्रमाणपत्रे मिळवा`
+          : `Collect precursor SEE certificates for ${form.precursor_tonnes}t bought inputs`
+      );
+    }
+    if (!docs.monitoring_methodology) {
+      gaps.push(
+        lang === "hi"
+          ? `${shortName} CBAM मॉनिटरिंग मेथडोलॉजी प्लान पूरा करें`
+          : lang === "mr"
+          ? `${shortName} CBAM मॉनिटरिंग मेथडॉलॉजी प्लॅन पूर्ण करा`
+          : `Finalize ${shortName} CBAM Monitoring Methodology Plan`
+      );
+    }
+    if (!isExempt && !docs.accredited_verifier_signoff) {
+      gaps.push(
+        lang === "hi"
+          ? `${deadline} से पहले मान्यता प्राप्त ISO 14065 सत्यापनकर्ता ऑडिट तय करें`
+          : lang === "mr"
+          ? `${deadline} पूर्वी मान्यताप्राप्त ISO 14065 तपासनीस ऑडिट ठरवा`
+          : `Schedule accredited ISO 14065 verifier site inspection ahead of ${deadline}`
+      );
+    }
+    if (pendingVault.length > 0) {
+      gaps.push(
+        lang === "hi"
+          ? `प्रूफ़ वॉल्ट में ${pendingVault.length} लंबित AI रीडिंग की पुष्टि करें (${pendingVault[0].docName})`
+          : lang === "mr"
+          ? `प्रूफ व्हॉल्टमधील ${pendingVault.length} प्रलंबित AI वाचनांची पुष्टी करा (${pendingVault[0].docName})`
+          : `Confirm ${pendingVault.length} pending AI reading(s) in Proof Vault (${pendingVault[0].docName})`
+      );
+    }
 
-    const header =
-      lang === "hi"
-        ? "फाइलिंग पूर्व तैयारी जाँच (अंतिम तिथि: 30 सितंबर 2027)"
-        : lang === "mr"
-        ? "फायलिंगपूर्व तयारी तपासणी (अंतिम मुदत: 30 सप्टेंबर 2027)"
-        : "Pre-Filing Readiness Check (Statutory Deadline: 30 September 2027)";
-
-    return `${header}\n\n${
+    if (lang === "hi") {
+      return `फाइलिंग पूर्व तैयारी जाँच (${countryName} · अंतिम तिथि: ${deadline})\n\n${
+        gaps.length === 0
+          ? "सभी अनुपालन दस्तावेज़ तैयार हैं। आप खरीदार रिपोर्ट डाउनलोड कर सकते हैं।"
+          : `लंबित कार्रवाई आइटम (${gaps.length}):\n${gaps.map((g, i) => `${i + 1}. ${g}`).join("\n")}`
+      }`;
+    }
+    if (lang === "mr") {
+      return `फायलिंगपूर्व तयारी तपासणी (${countryName} · अंतिम मुदत: ${deadline})\n\n${
+        gaps.length === 0
+          ? "सर्व अनुपालन कागदपत्रे तयार आहेत. तुम्ही खरेदीदार अहवाल डाउनलोड करू शकता."
+          : `प्रलंबित कृती बाबी (${gaps.length}):\n${gaps.map((g, i) => `${i + 1}. ${g}`).join("\n")}`
+      }`;
+    }
+    return `Pre-Filing Readiness Check (${countryName} · Deadline: ${deadline})\n\n${
       gaps.length === 0
-        ? "All tracked compliance items are marked Ready. You can export the Installation Communication Report and share it with your EU importer."
+        ? "All tracked compliance items are marked Ready. You can export the Installation Communication Report and share it with your importer."
         : `Open Action Items (${gaps.length}):\n${gaps.map((g, i) => `${i + 1}. ${g}`).join("\n")}`
-    }\n\nNote: All emissions figures remain unverified estimates until signed off by an accredited EU/ISO 14065 verifier.`;
+    }`;
   }
 
-  return `CBAM Copilot Audit Summary — ${factory}\n\n• Product: ${product}\n• Actual SEE (Unverified): ${actualSee} tCO2e/t (Direct: ${directSee}, Indirect: ${indirectSee})\n• EU Default (+10% Penalty): ${defaultSee} tCO2e/t\n• Est. Penalty Saved: EUR ${savingsEur.toLocaleString()} (INR ${savingsInr} L)\n• Pending Proof Vault Confirmations: ${pendingVault.length}`;
+  if (lang === "hi") {
+    return `${shortName} CBAM कोपायलट सारांश — ${factory}\n\n• देश/नियम: ${countryName}\n• उत्पाद: ${product}\n• वास्तविक SEE: ${actualSee} tCO2e/t (प्रत्यक्ष: ${directSee}, अप्रत्यक्ष: ${indirectSee})\n• डिफ़ॉल्ट SEE: ${defaultSee} tCO2e/t\n• अनुमानित कर: ${formatMoney(actualCost, sym)} · बचत: ${formatMoney(savingsLocal, sym)} (₹${savingsInr} लाख)\n• अंतिम तिथि: ${deadline}`;
+  }
+  if (lang === "mr") {
+    return `${shortName} CBAM कोपायलट सारांश — ${factory}\n\n• देश/नियम: ${countryName}\n• उत्पादन: ${product}\n• प्रत्यक्ष SEE: ${actualSee} tCO2e/t (थेट: ${directSee}, अप्रत्यक्ष: ${indirectSee})\n• डीफॉल्ट SEE: ${defaultSee} tCO2e/t\n• अंदाजित कर: ${formatMoney(actualCost, sym)} · बचत: ${formatMoney(savingsLocal, sym)} (₹${savingsInr} लाख)\n• अंतिम मुदत: ${deadline}`;
+  }
+  return `${shortName} CBAM Copilot Summary — ${factory}\n\n• Jurisdiction: ${countryName}\n• Product: ${product}\n• Actual SEE: ${actualSee} tCO2e/t (Direct: ${directSee}, Indirect: ${indirectSee})\n• Default SEE: ${defaultSee} tCO2e/t\n• Est. Tax: ${formatMoney(actualCost, sym)} · Penalty Saved: ${formatMoney(savingsLocal, sym)} (INR ${savingsInr} L)\n• Filing Deadline: ${deadline}`;
 }
 
-export function EmissionsBreakdownChart({ result, form, t, isDark }) {
+export function EmissionsBreakdownChart({ result, form, t, isDark, country, lang = "en" }) {
   if (!result) return null;
+
+  const code = country?.code || result?.country_code || "EU";
+  const sym = result?.jurisdiction?.currency_symbol || country?.currencySymbol || "€";
+  const markupPct = result?.jurisdiction?.default_markup_pct ?? Math.round(((country?.defaultMarkup || 1.1) - 1) * 100);
+  const shortName = country?.shortName?.[lang] || country?.shortName?.en || "EU";
+  const savingsLocal = result?.financial_impact?.net_savings_local ?? result?.financial_impact?.net_savings_eur ?? 0;
+
+  const defaultBarName =
+    code === "UK"
+      ? "HMRC Default"
+      : `${shortName} Default${markupPct > 0 ? ` (+${markupPct}%)` : ""}`;
+
+  const sefaBarName =
+    code === "UK"
+      ? "UK Net Rate (SEFA in Rate)"
+      : code === "EU"
+      ? t.chart.barSefa
+      : `${shortName} Baseline`;
 
   const chartData = [
     {
-      name: "Plant Total",
+      name: t.chart.barPlantTotal,
       Direct: Number(result.intensity_per_tonne.direct_see || 0),
       Indirect: Number(result.intensity_per_tonne.indirect_see || 0),
     },
     {
-      name: "2026 CBAM Scope",
+      name: `${shortName} Scope`,
       Direct: Number(result.intensity_per_tonne.direct_see || 0),
       Indirect: result.indirect_emissions_counted
         ? Number(result.intensity_per_tonne.indirect_see || 0)
         : 0,
     },
+    ...(code !== "UK"
+      ? [
+          {
+            name: sefaBarName,
+            Direct: Number(result.intensity_per_tonne.sefa_actual_col_a_2026 || 0),
+            Indirect: 0,
+          },
+        ]
+      : []),
     {
-      name: "Col. A SEFA",
-      Direct: Number(result.intensity_per_tonne.sefa_actual_col_a_2026 || 0),
-      Indirect: 0,
-    },
-    {
-      name: "EU Default (+10%)",
+      name: defaultBarName,
       Direct: Number(result.intensity_per_tonne.eu_default_with_10pct_markup || 0),
       Indirect: 0,
     },
@@ -210,7 +334,7 @@ export function EmissionsBreakdownChart({ result, form, t, isDark }) {
           <span>{t.chart.title}</span>
         </div>
         <span className="pill pill-slate mono">
-          {result.product} · {form.quarter.replace("_", " ")}
+          {shortName} · {result.product}
         </span>
       </div>
 
@@ -273,7 +397,7 @@ export function EmissionsBreakdownChart({ result, form, t, isDark }) {
         }}
       >
         <span>
-          {t.chart.scopeLabel}:{" "}
+          {t.chart.scopeLabel} ({shortName}):{" "}
           <strong style={{ color: "var(--text-main)" }}>
             {result.indirect_emissions_counted
               ? t.chart.directIndirectCounted
@@ -281,24 +405,52 @@ export function EmissionsBreakdownChart({ result, form, t, isDark }) {
           </strong>
         </span>
         <span className="mono" style={{ color: "var(--emerald-text)", fontWeight: 600 }}>
-          {t.chart.savesPrefix} €{result.financial_impact.net_savings_eur.toLocaleString()} {t.chart.vsDefaultSuffix}
+          {t.chart.savesPrefix} {formatMoney(savingsLocal, sym)} {t.chart.vsDefaultSuffix}
         </span>
       </div>
     </div>
   );
 }
 
-export function ComplianceAlertsCard({ form, result, docs, vaultItems, onFixWithCopilot, onNavigate, t }) {
+export function ComplianceAlertsCard({
+  form,
+  result,
+  docs,
+  vaultItems,
+  onFixWithCopilot,
+  onNavigate,
+  t,
+  country,
+  lang = "en",
+}) {
   const pendingVault = vaultItems.filter((v) => v.status !== "Confirmed by User");
+  const shortName = country?.shortName?.[lang] || country?.shortName?.en || "EU";
+  const deadline = country?.deadline?.[lang] || country?.deadline?.en || "30 Sept 2027";
   const alerts = [];
+
+  if (country?.isModelingOnly) {
+    alerts.push({
+      id: "modeling-mode",
+      severity: "amber",
+      badge: country?.statusBadge?.[lang] || "Planning Mode",
+      title: `${country?.name?.[lang] || shortName} — Planning / Pilot Estimate Mode`,
+      desc:
+        lang === "hi"
+          ? `${shortName} के नियम अभी प्रस्तावित/पायलट चरण में हैं। नीचे दिखाए गए आंकड़े निश्चित-सूत्र योजना अनुमान हैं।`
+          : lang === "mr"
+          ? `${shortName} चे नियम सध्या प्रस्तावित/पायलट टप्प्यात आहेत. खालील आकडे निश्चित-सूत्र नियोजन अंदाज आहेत.`
+          : `${shortName} border carbon rules are currently in proposed/pilot review. Figures shown are deterministic planning estimates.`,
+      prompt: t.copilot.chips[0],
+    });
+  }
 
   if (form.precursor_tonnes > 0 && !docs.precursor_mill_certs) {
     alerts.push({
       id: "precursor",
       severity: "amber",
-      badge: "Action Required",
-      title: `Precursor SEE certificate missing (${form.precursor_tonnes} t input)`,
-      desc: "Without supplier-verified SEE data, EU default precursor factors increase your embedded emissions.",
+      badge: t.alerts.actionRequired,
+      title: `${t.alerts.precursorMissingTitle} (${form.precursor_tonnes} t)`,
+      desc: t.alerts.precursorMissingDesc,
       prompt: t.copilot.chips[1],
     });
   }
@@ -307,21 +459,21 @@ export function ComplianceAlertsCard({ form, result, docs, vaultItems, onFixWith
     alerts.push({
       id: "vault",
       severity: "amber",
-      badge: `${pendingVault.length} Pending OCR`,
-      title: `Confirm AI reading: ${pendingVault[0].docName}`,
-      desc: "Human verification is required in Proof Vault before locking audit evidence.",
+      badge: `${pendingVault.length} ${t.alerts.pendingOcr}`,
+      title: `${t.alerts.vaultPendingTitle}: ${pendingVault[0].docName}`,
+      desc: t.alerts.vaultPendingDesc,
       prompt: t.copilot.chips[3],
       navTab: "proof_vault",
     });
   }
 
-  if (!result?.is_exempt_under_50t && !docs.accredited_verifier_signoff) {
+  if (!result?.is_exempt_under_50t && !docs.accredited_verifier_signoff && !country?.isModelingOnly) {
     alerts.push({
       id: "verifier",
       severity: "red",
-      badge: "Audit Gate",
-      title: "Accredited EU / ISO 14065 verifier sign-off pending",
-      desc: "Actual SEE figures remain unverified estimates ahead of the 30 September 2027 declaration deadline.",
+      badge: t.alerts.auditGate,
+      title: `${shortName} — ${t.alerts.verifierPendingTitle}`,
+      desc: `${t.alerts.verifierPendingDesc} (${deadline})`,
       prompt: t.copilot.chips[3],
     });
   }
@@ -330,9 +482,9 @@ export function ComplianceAlertsCard({ form, result, docs, vaultItems, onFixWith
     alerts.push({
       id: "all-clear",
       severity: "green",
-      badge: "Verified Ready",
-      title: "All core 2026 compliance documents confirmed",
-      desc: "Ready to export the EU Buyer Installation Communication Report and check Green Finance eligibility.",
+      badge: t.alerts.verifiedReady,
+      title: t.alerts.allClearTitle,
+      desc: t.alerts.allClearDesc,
       prompt: t.copilot.chips[2],
     });
   }
@@ -401,6 +553,8 @@ export function CopilotDrawer({
   onSendMessage,
   factoryName,
   t,
+  country,
+  lang = "en",
 }) {
   const [draft, setDraft] = useState("");
   const endRef = useRef(null);
@@ -419,6 +573,8 @@ export function CopilotDrawer({
     setDraft("");
   };
 
+  const countryShort = country?.shortName?.[lang] || country?.shortName?.en || "EU";
+
   return (
     <aside className={`copilot-drawer ${open ? "open" : ""}`} aria-label="CBAM Copilot">
       <div className="copilot-header">
@@ -427,7 +583,7 @@ export function CopilotDrawer({
             <Sparkles size={16} color="#4F46E5" />
             <strong style={{ fontSize: 14.5, color: "var(--text-main)" }}>{t.copilot.title}</strong>
             <span className="pill pill-indigo" style={{ fontSize: 10.5 }}>
-              {t.copilot.awareBadge}
+              {countryShort} · {country?.currencyCode || "EUR"}
             </span>
           </div>
           <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 2 }}>
